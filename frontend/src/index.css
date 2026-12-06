@@ -1,6 +1,209 @@
 @import "tailwindcss";
-@import "./design/tokens.css";
 @import "leaflet/dist/leaflet.css";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+
+  /* Semantic colors */
+  --color-alert: #c62828;
+  --color-alert-hover: #a61f1f;
+  --color-accent: #1d4ed8;
+  --color-success: #2e7d32;
+  --color-warning: #b45309;
+
+  /* Base colors */
+  --color-page: #ffffff;
+  --color-surface: #f6f7f9;
+  --color-border: #d9dce1;
+  --color-foreground: #111827;
+  --color-muted: #4b5563;
+
+  /* Staff colors */
+  --color-staff-page: #0f1419;
+  --color-staff-surface: #1a212a;
+  --color-staff-border: #2b3440;
+  --color-staff-foreground: #e8eaed;
+  --color-staff-muted: #a0a7b1;
+
+  /* Severity colors */
+  --color-severity-low: #4b5563;
+  --color-severity-moderate: #1d4ed8;
+  --color-severity-urgent: #b45309;
+  --color-severity-serious: #c2410c;
+  --color-severity-critical: #c62828;
+
+  /* Information colors */
+  --color-info-bg: #eff6ff;
+  --color-info-border: #bfdbfe;
+  --color-info-text: #1e40af;
+
+  /* Warning colors */
+  --color-warning-bg: #fffbeb;
+  --color-warning-border: #fde68a;
+  --color-warning-text: #92400e;
+
+  /* Danger colors */
+  --color-danger-bg: #fef2f2;
+  --color-danger-border: #fecaca;
+  --color-danger-text: #991b1b;
+
+  /* Success colors */
+  --color-ok-bg: #f0fdf4;
+  --color-ok-border: #bbf7d0;
+  --color-ok-text: #166534;
+
+  /* Icon colors */
+  --color-icon-accent-bg: #eff6ff;
+  --color-icon-ok-bg: #dcfce7;
+  --color-icon-ok-text: #166534;
+  --color-icon-warn-bg: #fef3c7;
+  --color-icon-warn-text: #92400e;
+
+  /* Responsive breakpoints */
+  --breakpoint-mobile: 360px;
+  --breakpoint-tablet: 768px;
+  --breakpoint-desktop: 1280px;
+}
+
+
+
+:root {
+  color-scheme: light;
+
+  color: var(--color-foreground);
+  background-color: var(--color-page);
+
+  --space-unit: 4px;
+  --radius-card: 12px;
+  --radius-button: 10px;
+  --touch-target-min: 48px;
+}
+
+
+
+[data-theme="staff"] {
+  color-scheme: dark;
+
+  /* Base colors */
+  --color-page: #0f1419;
+  --color-surface: #1a212a;
+  --color-border: #2b3440;
+  --color-foreground: #e8eaed;
+  --color-muted: #a0a7b1;
+
+  /* Alert colors */
+  --color-alert: #ef5350;
+  --color-alert-hover: #e53935;
+
+  /* Semantic colors */
+  --color-accent: #60a5fa;
+  --color-success: #4ade80;
+  --color-warning: #fbbf24;
+
+  /* Severity colors */
+  --color-severity-low: #9ca3af;
+  --color-severity-moderate: #60a5fa;
+  --color-severity-urgent: #fbbf24;
+  --color-severity-serious: #fb923c;
+  --color-severity-critical: #ef5350;
+
+  /* Information colors */
+  --color-info-bg: #0d1f3c;
+  --color-info-border: #1e3a6e;
+  --color-info-text: #93c5fd;
+
+  /* Warning colors */
+  --color-warning-bg: #1c1407;
+  --color-warning-border: #78350f;
+  --color-warning-text: #fcd34d;
+
+  /* Danger colors */
+  --color-danger-bg: #1c0a0a;
+  --color-danger-border: #7f1d1d;
+  --color-danger-text: #fca5a5;
+
+  /* Success colors */
+  --color-ok-bg: #052e16;
+  --color-ok-border: #14532d;
+  --color-ok-text: #86efac;
+
+  /* Icon colors */
+  --color-icon-accent-bg: #0d1f3c;
+  --color-icon-ok-bg: #052e16;
+  --color-icon-ok-text: #86efac;
+  --color-icon-warn-bg: #1c1407;
+  --color-icon-warn-text: #fcd34d;
+
+  /* Staff-specific colors */
+  --touch-target-min: 40px;
+
+  color: var(--color-foreground);
+  background-color: var(--color-page);
+}
+
+
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Base colors */
+  --color-page: #0f1419;
+  --color-surface: #1a212a;
+  --color-border: #2b3440;
+  --color-foreground: #e8eaed;
+  --color-muted: #a0a7b1;
+
+  /* Alert colors */
+  --color-alert: #ef5350;
+  --color-alert-hover: #e53935;
+
+  /* Semantic colors */
+  --color-accent: #60a5fa;
+  --color-success: #4ade80;
+  --color-warning: #fbbf24;
+
+  /* Severity colors */
+  --color-severity-low: #9ca3af;
+  --color-severity-moderate: #60a5fa;
+  --color-severity-urgent: #fbbf24;
+  --color-severity-serious: #fb923c;
+  --color-severity-critical: #ef5350;
+
+  /* Information colors */
+  --color-info-bg: #0d1f3c;
+  --color-info-border: #1e3a6e;
+  --color-info-text: #93c5fd;
+
+  /* Warning colors */
+  --color-warning-bg: #1c1407;
+  --color-warning-border: #78350f;
+  --color-warning-text: #fcd34d;
+
+  /* Danger colors */
+  --color-danger-bg: #1c0a0a;
+  --color-danger-border: #7f1d1d;
+  --color-danger-text: #fca5a5;
+
+  /* Success colors */
+  --color-ok-bg: #052e16;
+  --color-ok-border: #14532d;
+  --color-ok-text: #86efac;
+
+  /* Icon colors */
+  --color-icon-accent-bg: #0d1f3c;
+  --color-icon-ok-bg: #052e16;
+  --color-icon-ok-text: #86efac;
+  --color-icon-warn-bg: #1c1407;
+  --color-icon-warn-text: #fcd34d;
+
+  --touch-target-min: 40px;
+
+  color: var(--color-foreground);
+  background-color: var(--color-page);
+}
+
+
 
 * {
   box-sizing: border-box;
@@ -26,13 +229,35 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background: #ffffff;
+  background: var(--color-page);
+  color: var(--color-foreground);
 }
+
+
+
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  border: 1px solid var(--color-border);
+  box-shadow: none;
+  background-color: var(--color-page);
+  color: var(--color-foreground);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+
 
 .leaflet-container {
   width: 100%;
   height: 100%;
 }
+
 
 .skip-link {
   position: absolute;
@@ -41,9 +266,9 @@ body {
   left: 8px;
   transform: translateY(-150%);
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--color-page);
   padding: 12px 16px;
-  color: #111827;
+  color: var(--color-foreground);
 }
 
 .skip-link:focus {
@@ -51,34 +276,43 @@ body {
 }
 
 :focus-visible {
-  outline: 3px solid #1d4ed8;
+  outline: 3px solid var(--color-accent);
   outline-offset: 3px;
 }
+
 
 .custom-scrollbar::-webkit-scrollbar {
   width: 4px;
 }
+
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--color-surface);
   border-radius: 10px;
 }
+
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--color-muted);
   border-radius: 10px;
 }
+
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: var(--color-foreground);
 }
+
+
+
 @keyframes fadeIn {
   from {
     opacity: 0;
     transform: translateY(10px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
   }
 }
+
 .animate-fadeIn {
   animation: fadeIn 0.3s ease-out forwards;
 }

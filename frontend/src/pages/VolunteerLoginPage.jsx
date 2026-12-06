@@ -56,7 +56,7 @@ export const VolunteerLoginPage = () => {
     finally { setLoading(false); }
   };
 
-  return <PublicShell showEmergencyFooter={false}><div className="flex min-h-[calc(100dvh-104px)] items-center justify-center px-4 py-8"><section className="w-full max-w-[440px] rounded-xl border border-border bg-white p-5 shadow-sm sm:p-7">
+  return <PublicShell showEmergencyFooter={false} showHeader={false}><div className="flex min-h-[calc(100dvh-104px)] items-center justify-center px-4 py-8"><section className="w-full max-w-[440px] rounded-xl border border-border bg-page p-5 shadow-sm sm:p-7">
     <div className="mb-4 flex items-center gap-2 text-accent"><HeartHandshake size={20} /><span className="text-xs font-semibold">Volunteer responder</span></div>
     <h1 className="text-xl font-bold">{isSignUp ? "Create responder account" : "Volunteer sign in"}</h1>
     <p className="mb-5 mt-1 text-sm text-muted">{isSignUp ? "Apply to join your local response network." : "Sign in to manage availability and respond to alerts."}</p>
@@ -69,12 +69,12 @@ export const VolunteerLoginPage = () => {
       <Field label="Email"><input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" className={inputClass} /></Field>
       <Field label="Password"><input required minLength={8} type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" className={inputClass} /></Field>
       {!isSignUp && <div className="flex justify-end"><Link to="/forgot-password" className="text-xs font-semibold text-accent underline">Forgot password?</Link></div>}
-      {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">{error}</p>}
+      {error && <p role="alert" className="rounded-lg border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-3 py-2 text-xs text-[var(--color-danger-text)]">{error}</p>}
       <button type="submit" disabled={loading || (isSignUp && (agenciesLoading || !agencyId || !skills.length))} className="mt-1 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">{isSignUp && <ShieldCheck size={16} />}{loading ? "Please wait…" : isSignUp ? "Create account" : "Sign in"}</button>
     </form>
     <div className="mt-4 border-t border-border pt-4 text-center text-xs text-muted"><button type="button" onClick={() => { setError(""); setIsSignUp((value) => !value); }} className="font-semibold text-accent underline">{isSignUp ? "Already registered? Sign in" : "New responder? Create an account"}</button><p className="mt-3"><Link to="/signup" className="underline">Choose another account type</Link></p></div>
   </section></div><footer className="border-t border-border px-4 py-3 text-center text-xs text-muted">QuickReach Emergency Response · <Link to="/privacy" className="underline">Privacy</Link> · <Link to="/terms" className="underline">Terms</Link></footer></PublicShell>;
 };
 
-const inputClass = "min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground outline-none placeholder:text-muted focus:border-accent";
+const inputClass = "min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-foreground outline-none placeholder:text-muted focus:border-accent";
 function Field({ label, children }) { return <label className="grid gap-1 text-xs font-semibold text-foreground">{label}{children}</label>; }

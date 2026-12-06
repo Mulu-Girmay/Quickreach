@@ -15,6 +15,7 @@ import { Spinner } from "./design/ui";
 import { useTranslation } from "react-i18next";
 import { useOfflineAlertSync } from "./features/alert/useOfflineAlertSync";
 import { useUiStore } from "./app/uiStore";
+import { WorkspaceLayout } from "./components/WorkspaceLayout";
 import "./App.css";
 
 const HomeAlertPage = lazy(() =>
@@ -47,11 +48,7 @@ const UnauthorizedPage = lazy(() =>
     default: module.UnauthorizedPage,
   })),
 );
-const VolunteerLoginPage = lazy(() =>
-  import("./pages/VolunteerLoginPage").then((module) => ({
-    default: module.VolunteerLoginPage,
-  })),
-);
+
 const DispatcherDashboardPage = lazy(() =>
   import("./pages/DispatcherDashboardPage").then((module) => ({
     default: module.DispatcherDashboardPage,
@@ -161,7 +158,7 @@ function DispatcherRedirect() {
 
 function AdminAwareDashboard() {
   const { role } = useAuth();
-  return ["super_admin", "admin"].includes(role) ? <Navigate to="/admin" replace /> : <DispatcherDashboardPage />;
+  return ["super_admin", "admin"].includes(role) ? <Navigate to="/admin" replace /> : <WorkspaceLayout><DispatcherDashboardPage /></WorkspaceLayout>;
 }
 
 function RoutedApp() {
@@ -190,14 +187,14 @@ function RoutedApp() {
               <Route path="/login" element={<LoginPage />} />
               <Route path="/signup" element={<SignupPage />} />
               <Route path="/unauthorized" element={<UnauthorizedPage />} />
-              <Route path="/volunteer-login" element={<VolunteerLoginPage />} />
-              <Route path="/dispatcher-login" element={<LoginPage />} />
+              <Route path="/volunteer-login" element={<Navigate to="/login" replace />} />
+              <Route path="/dispatcher-login" element={<Navigate to="/login" replace />} />
               <Route path="/super-admin" element={<Navigate to="/admin" replace />} />
               <Route
                 path="/admin/*"
                 element={
                   <RoleGuard roles={["super_admin"]}>
-                    <SuperAdminConsole />
+                    <WorkspaceLayout><SuperAdminConsole /></WorkspaceLayout>
                   </RoleGuard>
                 }
               />
@@ -221,7 +218,7 @@ function RoutedApp() {
                 path="/incidents"
                 element={
                   <RoleGuard roles={["dispatcher", "admin", "super_admin"]}>
-                    <DispatcherPage />
+                    <WorkspaceLayout><DispatcherPage /></WorkspaceLayout>
                   </RoleGuard>
                 }
               />
@@ -229,7 +226,7 @@ function RoutedApp() {
                 path="/volunteers"
                 element={
                   <RoleGuard roles={["dispatcher", "admin", "super_admin"]}>
-                    <VolunteerManagementPage />
+                    <WorkspaceLayout><VolunteerManagementPage /></WorkspaceLayout>
                   </RoleGuard>
                 }
               />
@@ -237,7 +234,7 @@ function RoutedApp() {
                 path="/hospitals"
                 element={
                   <RoleGuard roles={["dispatcher", "admin", "super_admin"]}>
-                    <HospitalManagementPage />
+                    <WorkspaceLayout><HospitalManagementPage /></WorkspaceLayout>
                   </RoleGuard>
                 }
               />
@@ -245,7 +242,7 @@ function RoutedApp() {
                 path="/volunteer"
                 element={
                   <RoleGuard roles={["volunteer", "admin", "super_admin"]}>
-                    <VolunteerMode />
+                    <WorkspaceLayout><VolunteerMode /></WorkspaceLayout>
                   </RoleGuard>
                 }
               />
@@ -253,7 +250,7 @@ function RoutedApp() {
                 path="/volunteer/active"
                 element={
                   <RoleGuard roles={["volunteer", "admin", "super_admin"]}>
-                    <VolunteerMode />
+                    <WorkspaceLayout><VolunteerMode /></WorkspaceLayout>
                   </RoleGuard>
                 }
               />
@@ -261,7 +258,7 @@ function RoutedApp() {
                 path="/volunteer/history"
                 element={
                   <RoleGuard roles={["volunteer", "admin", "super_admin"]}>
-                    <VolunteerMode />
+                    <WorkspaceLayout><VolunteerMode /></WorkspaceLayout>
                   </RoleGuard>
                 }
               />
@@ -269,7 +266,7 @@ function RoutedApp() {
                 path="/volunteer/profile"
                 element={
                   <RoleGuard roles={["volunteer", "admin", "super_admin"]}>
-                    <VolunteerMode />
+                    <WorkspaceLayout><VolunteerMode /></WorkspaceLayout>
                   </RoleGuard>
                 }
               />
@@ -277,7 +274,7 @@ function RoutedApp() {
                 path="/active"
                 element={
                   <RoleGuard roles={["volunteer", "admin", "super_admin"]}>
-                    <VolunteerMode />
+                    <WorkspaceLayout><VolunteerMode /></WorkspaceLayout>
                   </RoleGuard>
                 }
               />
@@ -285,7 +282,7 @@ function RoutedApp() {
                 path="/volunteer/incidents"
                 element={
                   <RoleGuard roles={["volunteer", "admin", "super_admin"]}>
-                    <VolunteerMode />
+                    <WorkspaceLayout><VolunteerMode /></WorkspaceLayout>
                   </RoleGuard>
                 }
               />
@@ -293,7 +290,7 @@ function RoutedApp() {
                 path="/analytics"
                 element={
                   <RoleGuard roles={["dispatcher", "admin", "super_admin"]}>
-                    <AnalyticsPage />
+                    <WorkspaceLayout><AnalyticsPage /></WorkspaceLayout>
                   </RoleGuard>
                 }
               />

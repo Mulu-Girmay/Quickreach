@@ -18,7 +18,6 @@ import {
   UserCheck,
 } from "lucide-react";
 import { useAuth } from "../components/AuthProvider";
-import { DispatcherSidebar } from "../components/DispatcherSidebar";
 import { apiFetch } from "../lib/api";
 import { cn } from "../lib/utils";
 
@@ -89,20 +88,20 @@ function CreateDispatcherModal({ onClose, onCreated }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md rounded-3xl border border-white/10 bg-slate-900 p-6 sm:p-8 shadow-2xl text-white animate-in fade-in zoom-in-95 duration-200">
+      <div className="w-full max-w-md rounded-3xl border border-border bg-surface p-6 sm:p-8 shadow-2xl text-foreground animate-in fade-in zoom-in-95 duration-200">
         <div className="mb-6 flex items-center justify-between border-b border-white/10 pb-4">
           <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-red-600/20 p-2.5 text-red-500 border border-red-500/30">
+            <div className="rounded-xl bg-alert/15 p-2.5 text-alert border border-alert/30">
               <UserPlus className="h-5 w-5" />
             </div>
             <div>
               <h2 className="text-lg font-black tracking-tight">Create Dispatcher</h2>
-              <p className="text-xs text-slate-400">Add an authorized emergency coordinator.</p>
+              <p className="text-xs text-muted">Add an authorized emergency coordinator.</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="rounded-xl bg-slate-800 p-2 text-slate-400 hover:bg-slate-700 hover:text-white transition-colors"
+            className="rounded-xl bg-page p-2 text-muted hover:bg-border hover:text-foreground transition-colors"
           >
             <X className="h-5 w-5" />
           </button>
@@ -110,7 +109,7 @@ function CreateDispatcherModal({ onClose, onCreated }) {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5">
               Full Name
             </label>
             <input
@@ -119,12 +118,12 @@ function CreateDispatcherModal({ onClose, onCreated }) {
               placeholder="e.g. Sarah Connor"
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              className="w-full rounded-xl bg-slate-800/90 border border-white/10 px-4 py-3 text-sm text-white placeholder-slate-500 outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 transition-colors"
+              className="w-full rounded-xl bg-page border border-border px-4 py-3 text-sm text-foreground placeholder:text-muted outline-none focus:border-alert transition-colors"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5">
               Official Email
             </label>
             <input
@@ -133,12 +132,12 @@ function CreateDispatcherModal({ onClose, onCreated }) {
               placeholder="dispatcher@quickreach.com"
               value={form.email}
               onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-              className="w-full rounded-xl bg-slate-800/90 border border-white/10 px-4 py-3 text-sm text-white placeholder-slate-500 outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 transition-colors"
+              className="w-full rounded-xl bg-page border border-border px-4 py-3 text-sm text-foreground placeholder:text-muted outline-none focus:border-alert transition-colors"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5">
               Initial Password (min 8 characters)
             </label>
             <input
@@ -148,22 +147,22 @@ function CreateDispatcherModal({ onClose, onCreated }) {
               placeholder="••••••••••••"
               value={form.password}
               onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-              className="w-full rounded-xl bg-slate-800/90 border border-white/10 px-4 py-3 text-sm text-white placeholder-slate-500 outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 transition-colors"
+              className="w-full rounded-xl bg-page border border-border px-4 py-3 text-sm text-foreground placeholder:text-muted outline-none focus:border-alert transition-colors"
             />
-            <p className="mt-1.5 text-[11px] text-slate-500">
+            <p className="mt-1.5 text-[11px] text-muted">
               This credential will be used for first-time access. The dispatcher will be prompted to update it on initial sign-in.
             </p>
           </div>
 
           {error && (
-            <div className="flex items-start gap-2 rounded-xl bg-red-500/10 border border-red-500/30 p-3 text-xs text-red-400">
+            <div className="flex items-start gap-2 rounded-xl bg-alert/10 border border-alert/30 p-3 text-xs text-alert">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
           {success && (
-            <div className="flex items-start gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3 text-xs text-emerald-400">
+            <div className="flex items-start gap-2 rounded-xl bg-success/10 border border-success/30 p-3 text-xs text-success">
               <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{success}</span>
             </div>
@@ -174,14 +173,14 @@ function CreateDispatcherModal({ onClose, onCreated }) {
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="rounded-xl px-4 py-3 text-xs font-bold text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+              className="rounded-xl px-4 py-3 text-xs font-bold text-muted hover:bg-page hover:text-foreground transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="flex items-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-xs font-bold text-white hover:bg-red-500 disabled:opacity-50 transition-all shadow-lg shadow-red-900/30"
+              className="flex items-center gap-2 rounded-xl bg-alert px-6 py-3 text-xs font-bold text-white hover:bg-alert-hover disabled:opacity-50 transition-all shadow-lg"
             >
               {loading && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
               <span>{loading ? "Creating Account..." : "Create Dispatcher"}</span>
@@ -225,11 +224,11 @@ function ChangePasswordModal({ onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-sm rounded-3xl border border-amber-500/30 bg-slate-900 p-6 text-white shadow-2xl">
+      <div className="w-full max-w-sm rounded-3xl border border-warning/30 bg-surface p-6 text-foreground shadow-2xl">
         <div className="mb-1 flex items-center justify-between">
           <h2 className="text-lg font-black">Change Your Password</h2>
         </div>
-        <p className="mb-4 text-xs text-amber-400">
+        <p className="mb-4 text-xs text-warning">
           You are using a temporary password. Please set a new secure password before continuing.
         </p>
         <form onSubmit={handleSubmit} className="space-y-3">
@@ -239,7 +238,7 @@ function ChangePasswordModal({ onClose }) {
             placeholder="Current (temporary) password"
             value={form.current_password}
             onChange={(e) => setForm((f) => ({ ...f, current_password: e.target.value }))}
-            className="w-full rounded-xl bg-slate-800 px-4 py-3 text-sm outline-none"
+            className="w-full rounded-xl bg-page border border-border px-4 py-3 text-sm text-foreground outline-none"
           />
           <input
             type="password"
@@ -248,7 +247,7 @@ function ChangePasswordModal({ onClose }) {
             placeholder="New password (min 8 chars)"
             value={form.new_password}
             onChange={(e) => setForm((f) => ({ ...f, new_password: e.target.value }))}
-            className="w-full rounded-xl bg-slate-800 px-4 py-3 text-sm outline-none"
+            className="w-full rounded-xl bg-page border border-border px-4 py-3 text-sm text-foreground outline-none"
           />
           <input
             type="password"
@@ -257,13 +256,13 @@ function ChangePasswordModal({ onClose }) {
             placeholder="Confirm new password"
             value={form.confirm_password}
             onChange={(e) => setForm((f) => ({ ...f, confirm_password: e.target.value }))}
-            className="w-full rounded-xl bg-slate-800 px-4 py-3 text-sm outline-none"
+            className="w-full rounded-xl bg-page border border-border px-4 py-3 text-sm text-foreground outline-none"
           />
-          {error && <p className="text-sm text-red-400">{error}</p>}
+          {error && <p className="text-sm text-alert">{error}</p>}
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-amber-500 py-3 text-sm font-bold text-slate-900 hover:bg-amber-400 disabled:opacity-60 transition-colors"
+            className="w-full rounded-xl bg-warning py-3 text-sm font-bold text-white hover:opacity-90 disabled:opacity-60 transition-colors"
           >
             {loading ? "Updating..." : "Set New Password"}
           </button>
@@ -333,44 +332,40 @@ export function DispatcherDashboardPage() {
   const resolvedIncidents = data.incidents.filter((incident) => incident.status === "Resolved");
 
   const cards = [
-    { label: "Total incidents", value: data.incidents.length, icon: Activity, tone: "text-red-400" },
-    { label: "Active incidents", value: activeIncidents.length, icon: AlertTriangle, tone: "text-amber-400" },
-    { label: "Pending dispatch", value: pendingIncidents.length, icon: Clock, tone: "text-orange-400" },
-    { label: "Online volunteers", value: data.volunteers.length, icon: Users, tone: "text-emerald-400" },
+    { label: "Total incidents", value: data.incidents.length, icon: Activity, tone: "text-alert" },
+    { label: "Active incidents", value: activeIncidents.length, icon: AlertTriangle, tone: "text-warning" },
+    { label: "Pending dispatch", value: pendingIncidents.length, icon: Clock, tone: "text-severity-urgent" },
+    { label: "Online volunteers", value: data.volunteers.length, icon: Users, tone: "text-success" },
     { label: "Hospitals", value: data.hospitals.length, icon: Hospital, tone: "text-sky-400" },
   ];
 
   return (
-    <div className="flex min-h-screen bg-slate-950 text-white font-sans">
-      {/* Shared Dispatcher Sidebar */}
-      <DispatcherSidebar />
-
-      <main className="min-w-0 flex-1 overflow-y-auto p-5 sm:p-8 lg:p-12">
+    <div className="min-w-0 flex-1 overflow-y-auto p-5 sm:p-8 lg:p-12">
         <div className="mx-auto max-w-7xl">
           {/* Top Header */}
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="mb-2 text-xs font-black uppercase tracking-[0.3em] text-red-500">
+              <p className="mb-2 text-xs font-black uppercase tracking-[0.3em] text-alert">
                 Dispatcher operations
               </p>
-              <h1 className="text-3xl font-black tracking-tight sm:text-5xl">
+              <h1 className="text-3xl font-black tracking-tight text-foreground sm:text-5xl">
                 Good shift, {user?.name || "Dispatcher"}
               </h1>
-              <p className="mt-2 text-slate-400">
+              <p className="mt-2 text-muted">
                 Live situational overview of the QuickReach emergency network.
               </p>
             </div>
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setShowCreateDispatcher(true)}
-                className="flex items-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-3 text-sm font-bold text-white border border-white/10 transition-colors"
+                className="flex items-center gap-2 rounded-xl bg-surface hover:bg-border px-4 py-3 text-sm font-bold text-foreground border border-border transition-colors"
               >
-                <UserPlus className="h-4 w-4 text-red-400" />
+                <UserPlus className="h-4 w-4 text-alert" />
                 <span>Create Dispatcher</span>
               </button>
               <button
                 onClick={() => navigate("/incidents")}
-                className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-sm font-bold text-white hover:bg-red-500 transition-colors shadow-lg shadow-red-900/30"
+                className="flex items-center gap-2 rounded-xl bg-alert px-4 py-3 text-sm font-bold text-white hover:bg-alert-hover transition-colors shadow-lg"
               >
                 <span>Open incidents</span>
                 <ArrowRight className="h-4 w-4" />
@@ -378,16 +373,16 @@ export function DispatcherDashboardPage() {
             </div>
           </div>
 
-          {/* Telemetry Stat Cards */}
+          {/* Stat Cards */}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             {cards.map(({ label, value, icon: Icon, tone }) => (
-              <div key={label} className="rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-sm">
+              <div key={label} className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
                 <div className="mb-5 flex items-center justify-between">
                   <Icon className={cn("h-5 w-5", tone)} />
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-success" />
                 </div>
-                <p className="text-3xl font-black">{value}</p>
-                <p className="mt-1 text-xs font-bold uppercase tracking-wider text-slate-500">
+                <p className="text-3xl font-black text-foreground">{value}</p>
+                <p className="mt-1 text-xs font-bold uppercase tracking-wider text-muted">
                   {label}
                 </p>
               </div>
@@ -396,23 +391,23 @@ export function DispatcherDashboardPage() {
 
           {/* Operational Queues & Actions */}
           <div className="mt-6 grid gap-6 lg:grid-cols-2">
-            <section className="rounded-2xl border border-white/10 bg-slate-900 p-6 shadow-sm">
+            <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
               <div className="mb-5 flex items-center justify-between">
-                <h2 className="text-lg font-black">Incident status</h2>
-                <span className="text-xs text-slate-500">Live queue</span>
+                <h2 className="text-lg font-black text-foreground">Incident status</h2>
+                <span className="text-xs text-muted">Live queue</span>
               </div>
               <div className="space-y-4">
                 {[
-                  { label: "Active response", value: activeIncidents.length, color: "bg-amber-500" },
-                  { label: "Awaiting dispatch", value: pendingIncidents.length, color: "bg-red-500" },
-                  { label: "Resolved", value: resolvedIncidents.length, color: "bg-emerald-500" },
+                  { label: "Active response", value: activeIncidents.length, color: "bg-warning" },
+                  { label: "Awaiting dispatch", value: pendingIncidents.length, color: "bg-alert" },
+                  { label: "Resolved", value: resolvedIncidents.length, color: "bg-success" },
                 ].map((item) => (
                   <div key={item.label}>
                     <div className="mb-1 flex justify-between text-sm">
-                      <span className="text-slate-300">{item.label}</span>
-                      <span className="font-bold text-white">{item.value}</span>
+                      <span className="text-foreground/80">{item.label}</span>
+                      <span className="font-bold text-foreground">{item.value}</span>
                     </div>
-                    <div className="h-2 rounded-full bg-slate-800">
+                    <div className="h-2 rounded-full bg-border">
                       <div
                         className={cn("h-2 rounded-full", item.color)}
                         style={{
@@ -429,30 +424,30 @@ export function DispatcherDashboardPage() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-white/10 bg-slate-900 p-6 shadow-sm">
-              <h2 className="mb-4 text-lg font-black">Dispatcher quick actions</h2>
+            <section className="rounded-2xl border border-border bg-surface p-6 shadow-sm">
+              <h2 className="mb-4 text-lg font-black text-foreground">Dispatcher quick actions</h2>
               <div className="grid gap-3 sm:grid-cols-2">
                 <button
                   onClick={() => navigate("/incidents")}
-                  className="rounded-xl bg-slate-800 p-4 text-left text-sm font-bold hover:bg-slate-700 transition-colors"
+                  className="rounded-xl border border-border bg-page p-4 text-left text-sm font-bold text-foreground hover:bg-surface transition-colors"
                 >
                   Review incident queue
                 </button>
                 <button
                   onClick={() => navigate("/incidents")}
-                  className="rounded-xl bg-slate-800 p-4 text-left text-sm font-bold hover:bg-slate-700 transition-colors"
+                  className="rounded-xl border border-border bg-page p-4 text-left text-sm font-bold text-foreground hover:bg-surface transition-colors"
                 >
                   Monitor response map
                 </button>
                 <button
                   onClick={() => navigate("/volunteers")}
-                  className="rounded-xl bg-slate-800 p-4 text-left text-sm font-bold hover:bg-slate-700 transition-colors"
+                  className="rounded-xl border border-border bg-page p-4 text-left text-sm font-bold text-foreground hover:bg-surface transition-colors"
                 >
                   Review volunteer approvals
                 </button>
                 <button
                   onClick={() => setShowCreateDispatcher(true)}
-                  className="flex items-center gap-2 rounded-xl bg-red-600/10 border border-red-500/20 p-4 text-left text-sm font-bold text-red-400 hover:bg-red-600/20 transition-colors"
+                  className="flex items-center gap-2 rounded-xl bg-alert/10 border border-alert/20 p-4 text-left text-sm font-bold text-alert hover:bg-alert/20 transition-colors"
                 >
                   <UserPlus className="h-4 w-4" />
                   <span>Create Dispatcher</span>
@@ -462,16 +457,16 @@ export function DispatcherDashboardPage() {
           </div>
 
           {/* Dispatcher Team Management Section */}
-          <section className="mt-8 rounded-3xl border border-white/10 bg-slate-900 p-6 sm:p-8 shadow-xl">
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
+          <section className="mt-8 rounded-3xl border border-border bg-surface p-6 sm:p-8 shadow-sm">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
               <div>
                 <div className="flex items-center gap-2.5">
-                  <div className="rounded-xl bg-red-600/20 p-2 text-red-500 border border-red-500/30">
+                  <div className="rounded-xl bg-alert/15 p-2 text-alert border border-alert/30">
                     <Shield className="h-5 w-5" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-black text-white">Dispatcher Operations Team</h2>
-                    <p className="text-xs text-slate-400">
+                    <h2 className="text-xl font-black text-foreground">Dispatcher Operations Team</h2>
+                    <p className="text-xs text-muted">
                       Authorized coordinators with system dispatch access.
                     </p>
                   </div>
@@ -479,12 +474,12 @@ export function DispatcherDashboardPage() {
               </div>
 
               <div className="flex items-center gap-3">
-                <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-bold text-slate-400 border border-white/5">
+                <span className="rounded-full bg-page px-3 py-1 text-xs font-bold text-muted border border-border">
                   {dispatchers.length} Account{dispatchers.length === 1 ? "" : "s"}
                 </span>
                 <button
                   onClick={() => setShowCreateDispatcher(true)}
-                  className="flex items-center gap-2 rounded-xl bg-red-600 hover:bg-red-500 px-4 py-2.5 text-xs font-bold text-white transition-colors shadow-md shadow-red-900/30"
+                  className="flex items-center gap-2 rounded-xl bg-alert hover:bg-alert-hover px-4 py-2.5 text-xs font-bold text-white transition-colors shadow-md"
                 >
                   <UserPlus className="h-4 w-4" />
                   <span>Create Dispatcher</span>
@@ -493,18 +488,18 @@ export function DispatcherDashboardPage() {
             </div>
 
             {dispatchersLoading && dispatchers.length === 0 ? (
-              <div className="py-12 text-center text-slate-400">
-                <RefreshCw className="mx-auto mb-2 h-6 w-6 animate-spin text-red-500" />
+              <div className="py-12 text-center text-muted">
+                <RefreshCw className="mx-auto mb-2 h-6 w-6 animate-spin text-alert" />
                 <p className="text-xs font-bold">Loading dispatch team roster...</p>
               </div>
             ) : dispatchers.length === 0 ? (
-              <div className="py-10 text-center text-slate-500 text-xs">
+              <div className="py-10 text-center text-muted text-xs">
                 No dispatchers registered yet. Click &ldquo;Create Dispatcher&rdquo; to add your first team member.
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-white/10 bg-slate-950/40 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                  <thead className="border-b border-border bg-surface text-[10px] font-black uppercase tracking-wider text-muted">
                     <tr>
                       <th className="px-4 py-3">Dispatcher</th>
                       <th className="px-4 py-3">Email Address</th>
@@ -514,23 +509,23 @@ export function DispatcherDashboardPage() {
                       <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/5">
+                  <tbody className="divide-y divide-border">
                     {dispatchers.map((d) => {
                       const isSelf = String(d._id) === String(user?._id);
                       const isActive = d.is_active !== false;
 
                       return (
-                        <tr key={d._id} className="hover:bg-slate-800/40 transition-colors">
+                        <tr key={d._id} className="hover:bg-surface/60 transition-colors">
                           <td className="px-4 py-3.5">
                             <div className="flex items-center gap-3">
-                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-red-500/20 to-slate-800 border border-red-500/30 text-xs font-black text-red-400">
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-alert/10 border border-alert/30 text-xs font-black text-alert">
                                 {getInitials(d.name, d.email)}
                               </div>
                               <div>
-                                <p className="font-bold text-white flex items-center gap-1.5">
+                                <p className="font-bold text-foreground flex items-center gap-1.5">
                                   <span>{d.name || "Dispatcher"}</span>
                                   {isSelf && (
-                                    <span className="rounded bg-red-600/20 text-red-400 border border-red-500/30 px-1.5 py-0.2 text-[9px] font-black uppercase">
+                                    <span className="rounded bg-alert/20 text-alert border border-alert/30 px-1.5 py-0.2 text-[9px] font-black uppercase">
                                       You
                                     </span>
                                   )}
@@ -539,33 +534,33 @@ export function DispatcherDashboardPage() {
                             </div>
                           </td>
 
-                          <td className="px-4 py-3.5 text-slate-300">
+                          <td className="px-4 py-3.5 text-foreground/80">
                             <div className="flex items-center gap-1.5">
-                              <Mail className="h-3 w-3 text-slate-500" />
+                              <Mail className="h-3 w-3 text-muted" />
                               <span className="text-[11px] font-medium">{d.email}</span>
                             </div>
                           </td>
 
                           <td className="px-4 py-3.5">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-300 border border-white/5">
-                              <Shield className="h-2.5 w-2.5 text-red-400" />
+                            <span className="inline-flex items-center gap-1 rounded-full bg-page px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-foreground/80 border border-border">
+                              <Shield className="h-2.5 w-2.5 text-alert" />
                               {d.role || "dispatcher"}
                             </span>
                           </td>
 
                           <td className="px-4 py-3.5">
                             {isActive ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-400 border border-emerald-500/20">
-                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Active
+                              <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-0.5 text-[10px] font-bold text-green-800 border border-green-200">
+                                <span className="h-1.5 w-1.5 rounded-full bg-green-600" /> Active
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-red-500/10 px-2.5 py-0.5 text-[10px] font-bold text-red-400 border border-red-500/20">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-alert/10 px-2.5 py-0.5 text-[10px] font-bold text-alert border border-alert/20">
                                 Inactive
                               </span>
                             )}
                           </td>
 
-                          <td className="px-4 py-3.5 text-[11px] text-slate-500">
+                          <td className="px-4 py-3.5 text-[11px] text-muted">
                             {d.created_at
                               ? new Date(d.created_at).toLocaleDateString([], {
                                   month: "short",
@@ -579,7 +574,7 @@ export function DispatcherDashboardPage() {
                             {!isSelf && isActive && (
                               <button
                                 onClick={() => handleDeactivateDispatcher(d._id, d.name || d.email)}
-                                className="rounded-lg bg-slate-800/80 hover:bg-red-950/80 px-2.5 py-1 text-[11px] font-bold text-slate-400 hover:text-red-400 transition-colors"
+                                className="rounded-lg border border-border bg-page hover:bg-alert/10 px-2.5 py-1 text-[11px] font-bold text-muted hover:text-alert transition-colors"
                                 title="Deactivate this dispatcher account"
                               >
                                 Deactivate
@@ -595,7 +590,6 @@ export function DispatcherDashboardPage() {
             )}
           </section>
         </div>
-      </main>
 
       {showCreateDispatcher && (
         <CreateDispatcherModal

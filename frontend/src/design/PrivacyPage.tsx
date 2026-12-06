@@ -27,10 +27,10 @@ export default function PrivacyPage() {
         <div className="grid gap-6 lg:grid-cols-[210px_minmax(0,1fr)]">
           <aside className="h-fit rounded-xl border border-border bg-surface p-3 lg:sticky lg:top-4">
             <p className="mb-2 text-xs font-bold">On this page</p>
-            <nav aria-label="Privacy sections" className="grid gap-1">{sections.map((section) => <a key={section.id} href={`#${section.id}`} className="rounded-md px-2 py-1.5 text-xs text-muted hover:bg-white hover:text-foreground">{section.title}</a>)}</nav>
+            <nav aria-label="Privacy sections" className="grid gap-1">{sections.map((section) => <a key={section.id} href={`#${section.id}`} className="rounded-md px-2 py-1.5 text-xs text-muted hover:bg-surface hover:text-foreground">{section.title}</a>)}</nav>
           </aside>
-          <article id="privacy" className="min-w-0 rounded-xl border border-border bg-white p-5 sm:p-7">
-            <section className="mb-6 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm leading-6 text-blue-950">
+          <article id="privacy" className="min-w-0 rounded-xl border border-border bg-page p-5 sm:p-7">
+            <section className="mb-6 rounded-lg border border-[var(--color-info-border)] bg-[var(--color-info-bg)] p-4 text-sm leading-6 text-[var(--color-info-text)]">
               <h2 className="font-bold">Plain-language summary</h2>
               <p className="mt-1">QuickReach uses the details you provide to get help to the right place, coordinate responders, and protect the service from misuse. Emergency alerts do not require an account. GPS is optional; a landmark can be used instead.</p>
             </section>

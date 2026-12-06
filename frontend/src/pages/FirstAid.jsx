@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronRight, Droplets, Heart, Phone, Shield, Wind } from "lucide-react";
-import { PublicShell } from "../design/shells";
+import { CitizenPageShell } from "../design/shells";
 import { apiFetch } from "../lib/api";
 
 const GUIDE = {
@@ -41,21 +41,21 @@ export const FirstAidPage = () => {
   const officialPhone = numbers.health || numbers.general;
   const officialLinks = Object.entries(numbers).filter(([, phone]) => phone).map(([label, phone]) => ({ label, phone }));
 
-  return <PublicShell numbers={officialLinks}>
+  return <CitizenPageShell title="First-aid guide">
     <div className="mx-auto max-w-6xl px-4 py-5 pb-24 sm:px-6 lg:py-8">
-      <header className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><div className="mb-2 flex items-center gap-2 text-xs font-semibold text-accent"><Shield size={16} />QuickReach help</div><h1 className="text-2xl font-bold sm:text-3xl">{content.title}</h1><p className="mt-1 text-sm text-muted">{content.subtitle}</p></div><button type="button" onClick={() => setLang((current) => current === "en" ? "am" : "en")} className="min-h-10 rounded-lg border border-border bg-white px-3 text-xs font-semibold">{lang === "en" ? "አማርኛ" : "English"}</button></header>
+      <header className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><div className="mb-2 flex items-center gap-2 text-xs font-semibold text-accent"><Shield size={16} />QuickReach help</div><h1 className="text-2xl font-bold sm:text-3xl">{content.title}</h1><p className="mt-1 text-sm text-muted">{content.subtitle}</p></div><button type="button" onClick={() => setLang((current) => current === "en" ? "am" : "en")} className="min-h-10 rounded-lg border border-border bg-page px-3 text-xs font-semibold">{lang === "en" ? "አማርኛ" : "English"}</button></header>
       <div className="grid gap-4 md:grid-cols-[230px_minmax(0,1fr)]">
-        <nav aria-label="First-aid topics" className="flex gap-2 overflow-x-auto pb-1 md:grid md:content-start md:gap-1 md:overflow-visible md:rounded-xl md:border md:border-border md:bg-white md:p-2">
-          {content.categories.map((category) => { const Icon = category.icon; return <button type="button" key={category.id} onClick={() => setSelectedId(category.id)} aria-current={category.id === selectedId ? "page" : undefined} className={`flex min-h-11 min-w-max items-center gap-2 rounded-lg border px-3 text-left text-xs font-semibold md:min-w-0 md:border-0 ${category.id === selectedId ? "border-blue-200 bg-blue-50 text-blue-900 md:bg-accent md:text-white" : "border-border bg-white text-foreground hover:bg-surface"}`}><Icon size={16} /><span>{category.name}</span><ChevronRight size={14} className="ml-auto hidden md:block" /></button>; })}
+        <nav aria-label="First-aid topics" className="flex gap-2 overflow-x-auto pb-1 md:grid md:content-start md:gap-1 md:overflow-visible md:rounded-xl md:border md:border-border md:bg-page md:p-2">
+          {content.categories.map((category) => { const Icon = category.icon; return <button type="button" key={category.id} onClick={() => setSelectedId(category.id)} aria-current={category.id === selectedId ? "page" : undefined} className={`flex min-h-11 min-w-max items-center gap-2 rounded-lg border px-3 text-left text-xs font-semibold md:min-w-0 md:border-0 ${category.id === selectedId ? "border-accent bg-[var(--color-icon-accent-bg)] text-accent md:bg-accent md:text-white" : "border-border bg-page text-foreground hover:bg-surface"}`}><Icon size={16} /><span>{category.name}</span><ChevronRight size={14} className="ml-auto hidden md:block" /></button>; })}
         </nav>
-        <article className="min-w-0 rounded-xl border border-border bg-white p-4 sm:p-6">
-          <div className="mb-4 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-lg bg-red-50 text-alert"><HealthIcon size={20} /></span><div><h2 className="text-lg font-bold">{selected.name}</h2><p className="text-xs text-muted">Follow these steps while emergency help is on the way.</p></div></div>
-          {selected.video && <div className="mb-5 aspect-video overflow-hidden rounded-lg bg-slate-100"><iframe src={selected.video} title={`${selected.name} first-aid video`} className="h-full w-full" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen /></div>}
+        <article className="min-w-0 rounded-xl border border-border bg-page p-4 sm:p-6">
+          <div className="mb-4 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-lg bg-[var(--color-danger-bg)] text-alert"><HealthIcon size={20} /></span><div><h2 className="text-lg font-bold">{selected.name}</h2><p className="text-xs text-muted">Follow these steps while emergency help is on the way.</p></div></div>
+          {selected.video && <div className="mb-5 aspect-video overflow-hidden rounded-lg bg-surface"><iframe src={selected.video} title={`${selected.name} first-aid video`} className="h-full w-full" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen /></div>}
           <h3 className="mb-3 text-sm font-bold">What to do</h3><ol className="space-y-3">{selected.steps.map((step, index) => <li key={`${selected.id}-${index}`} className="flex gap-3 rounded-lg border border-border bg-surface p-3 text-sm leading-6"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-accent text-xs font-bold text-white">{index + 1}</span><span>{step}</span></li>)}</ol>
           <div className="mt-5 flex flex-col gap-2 sm:flex-row">{officialPhone ? <a href={`tel:${officialPhone}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-alert px-4 text-sm font-bold text-white"><Phone size={16} />Call emergency number · {officialPhone}</a> : <Link to="/" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-alert px-4 text-sm font-bold text-white">Send an emergency alert</Link>}<Link to="/" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-4 text-sm font-semibold">Return to QuickReach</Link></div>
           <p className="mt-4 text-xs text-muted">This guide is general information. Follow instructions from your local emergency call-taker. <a href={selected.source} target="_blank" rel="noreferrer" className="font-semibold text-accent underline">American Red Cross first-aid guidance</a>.</p>
         </article>
       </div>
     </div>
-  </PublicShell>;
+  </CitizenPageShell>;
 };

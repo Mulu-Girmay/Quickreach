@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../lib/api";
-import { DispatcherSidebar } from "../components/DispatcherSidebar";
 import { VolunteerManagementTab } from "./components/VolunteerManagementTab";
 
 export function VolunteerManagementPage() {
@@ -50,9 +49,7 @@ export function VolunteerManagementPage() {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-950 text-white font-sans">
-      <DispatcherSidebar />
-      <main className="min-w-0 flex-1 flex flex-col h-screen overflow-hidden">
+    <div className="min-w-0 flex-1 flex flex-col h-screen overflow-hidden">
         <VolunteerManagementTab
           volunteers={volunteers}
           loading={loading}
@@ -61,7 +58,6 @@ export function VolunteerManagementPage() {
           onLocateOnMap={() => navigate("/incidents")}
           onSelectIncident={() => navigate("/incidents")}
         />
-      </main>
     </div>
   );
 }

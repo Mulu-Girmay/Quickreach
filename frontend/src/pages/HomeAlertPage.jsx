@@ -3,19 +3,23 @@ import { Link } from "react-router-dom";
 import {
   AlertCircle,
   ArrowUpRight,
+  Bell,
   Check,
   CheckCircle2,
   ChevronDown,
   HeartPulse,
   LocateFixed,
   MapPin,
+  Moon,
   ShieldAlert,
   Siren,
   Signal,
+  Sun,
   TriangleAlert,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { ConnectionBanner, OfficialNumbers } from "../design/shells";
+import { OfficialNumbers } from "../design/shells";
+import { useUiStore } from "../app/uiStore";
 import { apiFetch } from "../lib/api";
 import { incidentsApi } from "../features/incidents/api";
 import {
@@ -136,6 +140,8 @@ function categoryKey(category) {
 
 export function HomeAlertPage() {
   const { t } = useTranslation();
+  const darkMode = useUiStore((s) => s.darkMode);
+  const toggleDarkMode = useUiStore((s) => s.toggleDarkMode);
   const [locationStatus, setLocationStatus] = useState("searching");
   const [landmark, setLandmark] = useState("");
   const [subCity, setSubCity] = useState("");
@@ -416,11 +422,11 @@ export function HomeAlertPage() {
       const serverCancelDeadline = Date.parse(
         incident?.cancel_window_ends_at || "",
       );
-      setCancelUntil(
-        serverCancelDeadline > 0
-          ? serverCancelDeadline
-          : Date.now() + CANCEL_WINDOW_MS,
-      );
+      const nextCancelUntil = serverCancelDeadline > 0
+        ? serverCancelDeadline
+        : Date.now() + CANCEL_WINDOW_MS;
+      setCancelUntil(nextCancelUntil);
+      setCancelRemaining(Math.max(0, nextCancelUntil - Date.now()));
       setAlertSubmitted(true);
     } catch (error) {
       console.error("Emergency alert submission failed:", error);
@@ -538,42 +544,52 @@ export function HomeAlertPage() {
   }));
 
   return (
-    <div className="min-h-screen bg-[#f7f8fa] text-[#17212b]">
+    <div data-theme={darkMode ? "dark" : undefined} className="min-h-screen bg-page text-foreground">
       <a className="skip-link" href="#home-alert-content">
         {t("app.skipToContent")}
       </a>
-      <header className="border-b border-[#e1e5e9] bg-white">
+      <header className="border-b border-border bg-page">
         <div className="mx-auto flex min-h-[72px] max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link to="/" className="inline-flex min-h-12 items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#c62828] text-white">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-alert text-white">
               <Siren aria-hidden="true" size={23} />
             </span>
             <span>
               <span className="block text-lg font-bold leading-tight">QuickReach</span>
-              <span className="block text-xs text-[#5b6670]">{t("home.headerSubtitle")}</span>
+              <span className="block text-xs text-muted">{t("home.headerSubtitle")}</span>
             </span>
           </Link>
           <nav aria-label={t("app.menu")} className="flex items-center gap-2">
-            <span className="hidden rounded-full border border-[#d9dce1] px-3 py-2 text-sm font-semibold sm:inline-flex">
-              {t("home.english")}
-            </span>
+            <Link
+              to="/my-alerts"
+              className="inline-flex min-h-12 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-accent hover:bg-surface"
+            >
+              <Bell aria-hidden="true" size={16} />
+              <span className="hidden sm:inline">My alerts</span>
+            </Link>
             <Link
               to="/first-aid"
-              className="inline-flex min-h-12 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-[#1d4ed8] hover:bg-[#f1f5f9]"
+              className="inline-flex min-h-12 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-accent hover:bg-surface"
             >
               <HeartPulse aria-hidden="true" size={18} />
               <span className="hidden sm:inline">{t("app.firstAid")}</span>
             </Link>
+            <button
+              onClick={toggleDarkMode}
+              aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+              className="grid h-9 w-9 place-items-center rounded-lg border border-border text-muted hover:bg-surface"
+            >
+              {darkMode ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
             <Link
               to="/login"
-              className="inline-flex min-h-12 items-center rounded-lg border border-[#d9dce1] px-3 text-sm font-semibold hover:bg-[#f7f8fa]"
+              className="inline-flex min-h-12 items-center rounded-lg border border-border px-3 text-sm font-semibold hover:bg-surface"
             >
               {t("app.signIn")}
             </Link>
           </nav>
         </div>
       </header>
-      <ConnectionBanner />
 
       <main
         id="home-alert-content"
@@ -582,14 +598,14 @@ export function HomeAlertPage() {
         {!alertSubmitted ? (
           <div className="grid items-center gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
             <section className="grid justify-items-center text-center lg:justify-items-start lg:text-left">
-              <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-[#fff1f1] px-3 py-1.5 text-sm font-semibold text-[#9f1d1d]">
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-[var(--color-danger-bg)] px-3 py-1.5 text-sm font-semibold text-[var(--color-danger-text)]">
                 <ShieldAlert aria-hidden="true" size={17} />
                 {t("home.publicService")}
               </div>
               <h1 className="max-w-xl text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
                 {t("home.title")}
               </h1>
-              <p className="mt-3 max-w-lg text-base leading-7 text-[#53606c] sm:text-lg">
+              <p className="mt-3 max-w-lg text-base leading-7 text-muted sm:text-lg">
                 {t("home.subtitle")}
               </p>
 
@@ -613,10 +629,10 @@ export function HomeAlertPage() {
                   }}
                   onContextMenu={(event) => event.preventDefault()}
                   aria-describedby="alert-button-help"
-                  className="relative grid h-56 w-56 touch-none select-none place-items-center overflow-hidden rounded-full bg-[#c62828] text-white shadow-[0_14px_38px_rgba(198,40,40,0.26)] transition-transform hover:scale-[1.02] active:scale-[0.98] disabled:cursor-wait disabled:opacity-70 sm:h-64 sm:w-64"
+                  className="relative grid h-56 w-56 touch-none select-none place-items-center overflow-hidden rounded-full bg-alert text-white shadow-[0_14px_38px_rgba(198,40,40,0.26)] transition-transform hover:scale-[1.02] active:scale-[0.98] disabled:cursor-wait disabled:opacity-70 sm:h-64 sm:w-64"
                 >
                   <span
-                    className="absolute inset-y-0 left-0 bg-[#a61f1f] transition-[width] duration-75"
+                    className="absolute inset-y-0 left-0 bg-alert-hover transition-[width] duration-75"
                     style={{ width: `${holdProgress}%` }}
                     aria-hidden="true"
                   />
@@ -634,22 +650,22 @@ export function HomeAlertPage() {
                     </span>
                   </span>
                 </button>
-                <p id="alert-button-help" className="max-w-sm text-sm text-[#53606c]">
+                <p id="alert-button-help" className="max-w-sm text-sm text-muted">
                   {t("home.buttonHelp")}
                 </p>
               </div>
 
               <div className="mt-5 flex items-center justify-center gap-2 text-sm lg:justify-start">
                 {locationStatus === "searching" ? (
-                  <LocateFixed aria-hidden="true" className="text-[#1d4ed8]" size={17} />
+                  <LocateFixed aria-hidden="true" className="text-accent" size={17} />
                 ) : locationStatus === "gps" ? (
-                  <CheckCircle2 aria-hidden="true" className="text-[#2e7d32]" size={17} />
+                  <CheckCircle2 aria-hidden="true" className="text-success" size={17} />
                 ) : (
-                  <MapPin aria-hidden="true" className="text-[#b45309]" size={17} />
+                  <MapPin aria-hidden="true" className="text-warning" size={17} />
                 )}
                 <span className="font-medium">{locationLabel}</span>
                 {locationStatus === "manual" && (
-                  <span className="text-xs text-[#5b6670]">
+                  <span className="text-xs text-muted">
                     {t("home.wontBlockSend")}
                   </span>
                 )}
@@ -657,14 +673,14 @@ export function HomeAlertPage() {
             </section>
 
             <section className="grid gap-4">
-              <div className="rounded-2xl border border-[#e1e5e9] bg-white p-5 shadow-sm sm:p-6">
+              <div className="rounded-2xl border border-border bg-page p-5 shadow-sm sm:p-6">
                 <div className="flex items-start gap-3">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eff6ff] text-[#1d4ed8]">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--color-icon-accent-bg)] text-accent">
                     <MapPin aria-hidden="true" size={20} />
                   </span>
                   <div>
                     <h2 className="font-bold">{t("home.locationTitle")}</h2>
-                    <p className="mt-1 text-sm leading-6 text-[#53606c]">
+                    <p className="mt-1 text-sm leading-6 text-muted">
                       {t("home.locationDescription")}
                     </p>
                   </div>
@@ -675,7 +691,7 @@ export function HomeAlertPage() {
                     <select
                       value={subCity}
                       onChange={(event) => setSubCity(event.target.value)}
-                      className="min-h-12 w-full rounded-lg border border-[#cbd2d9] bg-white px-3 text-base font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]"
+                      className="min-h-12 w-full rounded-lg border border-border bg-page px-3 text-base font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
                       <option value="">{t("home.subCityPlaceholder")}</option>
                       {SUB_CITIES.map((area) => (
@@ -690,13 +706,13 @@ export function HomeAlertPage() {
                     <input
                       value={landmark}
                       onChange={(event) => setLandmark(event.target.value)}
-                      className="min-h-12 w-full rounded-lg border border-[#cbd2d9] bg-white px-3 text-base font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]"
+                      className="min-h-12 w-full rounded-lg border border-border bg-page px-3 text-base font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       placeholder={t("home.landmarkPlaceholder")}
                       autoComplete="street-address"
                     />
                   </label>
                 </div>
-                <p className="mt-3 text-xs leading-5 text-[#5b6670]">
+                <p className="mt-3 text-xs leading-5 text-muted">
                   {locationStatus === "manual"
                     ? t("home.approximateLocation")
                     : locationStatus === "last_known"
@@ -705,21 +721,21 @@ export function HomeAlertPage() {
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-[#e1e5e9] bg-white p-5 shadow-sm sm:p-6">
+              <div className="rounded-2xl border border-border bg-page p-5 shadow-sm sm:p-6">
                 <div className="flex items-start gap-3">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#f1f5f9] text-[#46525d]">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-surface text-muted">
                     <Signal aria-hidden="true" size={19} />
                   </span>
                   <div>
                     <h2 className="font-bold">{t("home.whatHappensTitle")}</h2>
-                    <p className="mt-1 text-sm leading-6 text-[#53606c]">
+                    <p className="mt-1 text-sm leading-6 text-muted">
                       {t("home.whatHappensDescription")}
                     </p>
                   </div>
                 </div>
                 <Link
                   to="/first-aid"
-                  className="mt-4 inline-flex min-h-12 items-center gap-2 font-semibold text-[#1d4ed8] underline underline-offset-2"
+                  className="mt-4 inline-flex min-h-12 items-center gap-2 font-semibold text-accent underline underline-offset-2"
                 >
                   {t("home.firstAidLink")}
                   <ArrowUpRight aria-hidden="true" size={16} />
@@ -729,18 +745,18 @@ export function HomeAlertPage() {
           </div>
         ) : (
           <div className="mx-auto grid w-full max-w-3xl gap-5">
-            <section className="rounded-2xl border border-[#b7dfc0] bg-[#f0faf2] p-5 sm:p-7">
+            <section className="rounded-2xl border border-[var(--color-ok-border)] bg-[var(--color-ok-bg)] p-5 sm:p-7">
               <div className="flex items-start gap-3">
                 <CheckCircle2
                   aria-hidden="true"
-                  className="mt-0.5 shrink-0 text-[#2e7d32]"
+                  className="mt-0.5 shrink-0 text-success"
                   size={25}
                 />
                 <div className="min-w-0 flex-1">
                   <h1 className="text-xl font-bold sm:text-2xl">
                     {queuedRequestId ? t("home.alertQueuedTitle") : t("home.alertSentTitle")}
                   </h1>
-                  <p className="mt-1 text-sm leading-6 text-[#3e5844]">
+                  <p className="mt-1 text-sm leading-6 text-[var(--color-ok-text)]">
                     {queuedRequestId
                       ? t("home.alertQueuedDescription")
                       : wasSynced
@@ -750,7 +766,7 @@ export function HomeAlertPage() {
                 </div>
               </div>
               {cancelRemaining > 0 && (
-                <div className="mt-5 rounded-xl border border-[#d7e6da] bg-white p-4">
+                <div className="mt-5 rounded-xl border border-[var(--color-ok-border)] bg-page p-4">
                   <div className="flex items-center justify-between gap-4">
                     <p className="text-sm font-semibold">
                       {t("home.cancelWindow", {
@@ -761,7 +777,7 @@ export function HomeAlertPage() {
                       type="button"
                       onClick={cancelAlert}
                       disabled={isCancelling}
-                      className="inline-flex min-h-12 items-center rounded-lg border border-[#b42318] px-4 text-sm font-bold text-[#b42318] hover:bg-[#fff1f1] disabled:opacity-60"
+                      className="inline-flex min-h-12 items-center rounded-lg border border-[var(--color-danger-border)] px-4 text-sm font-bold text-alert hover:bg-[var(--color-danger-bg)] disabled:opacity-60"
                     >
                       {isCancelling ? t("home.cancelling") : t("home.cancelAlert")}
                     </button>
@@ -772,10 +788,10 @@ export function HomeAlertPage() {
                     aria-valuemin={0}
                     aria-valuemax={CANCEL_WINDOW_MS}
                     aria-valuenow={cancelRemaining}
-                    className="mt-3 h-2 overflow-hidden rounded-full bg-[#e6ece7]"
+                    className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--color-ok-border)]"
                   >
                     <span
-                      className="block h-full rounded-full bg-[#2e7d32] transition-[width]"
+                      className="block h-full rounded-full bg-success transition-[width]"
                       style={{
                         width: `${(cancelRemaining / CANCEL_WINDOW_MS) * 100}%`,
                       }}
@@ -784,21 +800,21 @@ export function HomeAlertPage() {
                 </div>
               )}
               {cancelRemaining <= 0 && (
-                <p className="mt-4 text-sm text-[#53606c]">
+                <p className="mt-4 text-sm text-muted">
                   {t("home.cancelWindowEnded")}
                 </p>
               )}
             </section>
 
-            <section className="rounded-2xl border border-[#e1e5e9] bg-white p-5 shadow-sm sm:p-7">
+            <section className="rounded-2xl border border-border bg-page p-5 shadow-sm sm:p-7">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <h2 className="text-lg font-bold">{t("home.addDetailsTitle")}</h2>
-                  <p className="mt-1 text-sm leading-6 text-[#53606c]">
+                  <p className="mt-1 text-sm leading-6 text-muted">
                     {t("home.addDetailsDescription")}
                   </p>
                 </div>
-                <ChevronDown aria-hidden="true" className="mt-1 text-[#53606c]" size={20} />
+                <ChevronDown aria-hidden="true" className="mt-1 text-muted" size={20} />
               </div>
               <form onSubmit={submitAdditionalDetails} className="mt-5 grid gap-5">
                 <fieldset>
@@ -818,8 +834,8 @@ export function HomeAlertPage() {
                         }}
                         className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold transition-colors ${
                           category === item
-                            ? "border-[#c62828] bg-[#fff1f1] text-[#9f1d1d]"
-                            : "border-[#d9dce1] bg-white text-[#34404b] hover:bg-[#f7f8fa]"
+                            ? "border-alert bg-[var(--color-danger-bg)] text-[var(--color-danger-text)]"
+                            : "border-border bg-page text-foreground hover:bg-surface"
                         }`}
                       >
                         {category === item && <Check aria-hidden="true" size={16} />}
@@ -837,7 +853,7 @@ export function HomeAlertPage() {
                     {questionsForCategory.map((question) => (
                       <div
                         key={question.key}
-                        className="grid gap-2 border-b border-[#edf0f2] pb-3 last:border-0"
+                        className="grid gap-2 border-b border-border pb-3 last:border-0"
                       >
                         <p className="text-sm font-medium">{question.label}</p>
                         <div className="grid grid-cols-3 gap-2">
@@ -854,8 +870,8 @@ export function HomeAlertPage() {
                               }
                               className={`min-h-12 rounded-lg border px-2 text-sm font-semibold ${
                                 answers[question.key] === answer
-                                  ? "border-[#1d4ed8] bg-[#eff6ff] text-[#1e40af]"
-                                  : "border-[#d9dce1] bg-white text-[#34404b]"
+                                  ? "border-accent bg-[var(--color-icon-accent-bg)] text-accent"
+                                  : "border-border bg-page text-foreground"
                               }`}
                             >
                               {t(`home.answers.${answer}`)}
@@ -867,12 +883,12 @@ export function HomeAlertPage() {
                   </fieldset>
                 )}
                 {detailsError && (
-                  <p role="alert" className="text-sm font-semibold text-[#b42318]">
+                  <p role="alert" className="text-sm font-semibold text-alert">
                     {detailsError}
                   </p>
                 )}
                 {detailsSent ? (
-                  <p role="status" className="flex items-center gap-2 text-sm font-semibold text-[#2e7d32]">
+                  <p role="status" className="flex items-center gap-2 text-sm font-semibold text-success">
                     <CheckCircle2 aria-hidden="true" size={18} />
                     {t("home.detailsSent")}
                   </p>
@@ -880,7 +896,7 @@ export function HomeAlertPage() {
                   <button
                     type="submit"
                     disabled={!category || isSavingDetails}
-                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1d4ed8] px-4 font-bold text-white hover:bg-[#1e40af] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                   >
                     {isSavingDetails ? t("home.savingDetails") : t("home.shareDetails")}
                   </button>
@@ -889,19 +905,19 @@ export function HomeAlertPage() {
             </section>
 
             {category && (
-              <section className="flex flex-col gap-3 rounded-2xl border border-[#d7e3f7] bg-[#f2f7ff] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+              <section className="flex flex-col gap-3 rounded-2xl border border-[var(--color-info-border)] bg-[var(--color-info-bg)] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
                 <div className="flex items-start gap-3">
-                  <HeartPulse aria-hidden="true" className="mt-0.5 text-[#1d4ed8]" size={22} />
+                  <HeartPulse aria-hidden="true" className="mt-0.5 text-accent" size={22} />
                   <div>
                     <h2 className="font-bold">{t("home.firstAidTitle")}</h2>
-                    <p className="mt-1 text-sm leading-6 text-[#53606c]">
+                    <p className="mt-1 text-sm leading-6 text-muted">
                       {t("home.firstAidDescription")}
                     </p>
                   </div>
                 </div>
                 <Link
                   to={`/first-aid?category=${encodeURIComponent(categoryKey(category))}`}
-                  className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#b7c8e8] bg-white px-4 text-sm font-bold text-[#1d4ed8]"
+                  className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--color-info-border)] bg-page px-4 text-sm font-bold text-accent"
                 >
                   {t("home.openFirstAid")}
                   <ArrowUpRight aria-hidden="true" size={16} />
@@ -914,19 +930,19 @@ export function HomeAlertPage() {
         {(errorMessage || showFallback) && (
           <div className="mx-auto grid w-full max-w-3xl gap-3">
             {errorMessage && (
-              <div role="alert" className="flex items-start gap-2 rounded-xl border border-[#f1b8b8] bg-[#fff1f1] p-4 text-sm text-[#8f1d1d]">
+              <div role="alert" className="flex items-start gap-2 rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-4 text-sm text-[var(--color-danger-text)]">
                 <AlertCircle aria-hidden="true" className="mt-0.5 shrink-0" size={18} />
                 <span>{errorMessage}</span>
               </div>
             )}
             {showFallback && (
-              <div className="rounded-xl border border-[#e2d5b7] bg-[#fff9eb] p-4">
+              <div className="rounded-xl border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-4">
                 <p className="font-bold">{t("home.fallbackTitle")}</p>
-                <p className="mt-1 text-sm text-[#5b4b2d]">
+                <p className="mt-1 text-sm text-[var(--color-warning-text)]">
                   {t("home.fallbackDescription")}
                 </p>
                 <a
-                  className="mt-3 inline-flex min-h-12 items-center rounded-lg border border-[#a66a00] bg-white px-4 text-sm font-bold text-[#744900]"
+                  className="mt-3 inline-flex min-h-12 items-center rounded-lg border border-[var(--color-warning-border)] bg-page px-4 text-sm font-bold text-[var(--color-warning-text)]"
                   href={`sms:?body=${encodeURIComponent(t("home.smsMessage"))}`}
                 >
                   {t("home.smsFallback")}
@@ -939,7 +955,7 @@ export function HomeAlertPage() {
         {alertSubmitted && (
           <div className="mx-auto flex w-full max-w-3xl justify-between gap-3">
             {activeIncident && (
-              <span className="inline-flex min-h-12 items-center gap-2 text-sm text-[#53606c]">
+              <span className="inline-flex min-h-12 items-center gap-2 text-sm text-muted">
                 <TriangleAlert aria-hidden="true" size={17} />
                 {t("home.incidentReference", {
                   id: String(activeIncident._id || activeIncident.id).slice(-6).toUpperCase(),
@@ -958,7 +974,7 @@ export function HomeAlertPage() {
             )}
             <button
               type="button"
-              className="inline-flex min-h-12 items-center rounded-lg px-4 text-sm font-semibold text-[#53606c] underline underline-offset-2"
+              className="inline-flex min-h-12 items-center rounded-lg px-4 text-sm font-semibold text-muted underline underline-offset-2"
               onClick={() => {
                 if (cancelRemaining > 0) return;
                 incidentRef.current = null;
@@ -978,7 +994,7 @@ export function HomeAlertPage() {
         )}
       </main>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#d9dce1] bg-white/95 px-3 py-2 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur md:static md:border-t-0 md:bg-transparent md:px-6 md:pb-6 md:shadow-none">
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-page/95 px-3 py-2 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur md:static md:border-t-0 md:bg-transparent md:px-6 md:pb-6 md:shadow-none">
         <div className="mx-auto max-w-6xl">
           <OfficialNumbers
             title={t("emergency.officialNumbers")}

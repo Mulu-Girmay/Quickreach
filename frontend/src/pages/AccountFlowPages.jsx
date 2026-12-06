@@ -5,19 +5,19 @@ import { PublicShell } from "../design/shells";
 import { apiFetch } from "../lib/api";
 
 function FormPage({ children }) {
-  return <PublicShell showEmergencyFooter={false}><div className="flex min-h-[calc(100dvh-104px)] items-center justify-center px-4 py-8"><section className="w-full max-w-[420px] rounded-xl border border-border bg-white p-5 shadow-sm sm:p-7">{children}</section></div><footer className="border-t border-border px-4 py-3 text-center text-xs text-muted">QuickReach Emergency Response · <Link to="/privacy" className="underline">Privacy</Link> · <Link to="/terms" className="underline">Terms</Link></footer></PublicShell>;
+  return <PublicShell showEmergencyFooter={false} showHeader={false}><div className="flex min-h-[calc(100dvh-104px)] items-center justify-center px-4 py-8"><section className="w-full max-w-[420px] rounded-xl border border-border bg-page p-5 shadow-sm sm:p-7">{children}</section></div><footer className="border-t border-border px-4 py-3 text-center text-xs text-muted">QuickReach Emergency Response · <Link to="/privacy" className="underline">Privacy</Link> · <Link to="/terms" className="underline">Terms</Link></footer></PublicShell>;
 }
 
 function PageHeading({ title, subtitle, icon: Icon = MailCheck }) {
-  return <><div className="mb-4 grid h-11 w-11 place-items-center rounded-full bg-green-100 text-green-800"><Icon size={21} /></div><h1 className="text-xl font-bold text-foreground">{title}</h1><p className="mb-5 mt-1 text-sm text-muted">{subtitle}</p></>;
+  return <><div className="mb-4 grid h-11 w-11 place-items-center rounded-full bg-[var(--color-icon-ok-bg)] text-[var(--color-icon-ok-text)]"><Icon size={21} /></div><h1 className="text-xl font-bold text-foreground">{title}</h1><p className="mb-5 mt-1 text-sm text-muted">{subtitle}</p></>;
 }
 
 function TextInput({ label, ...props }) {
-  return <label className="grid gap-1 text-xs font-semibold text-foreground">{label}<input {...props} className="min-h-11 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground outline-none placeholder:text-muted focus:border-accent" /></label>;
+  return <label className="grid gap-1 text-xs font-semibold text-foreground">{label}<input {...props} className="min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-foreground outline-none placeholder:text-muted focus:border-accent" /></label>;
 }
 
 function Notice({ children, error = false }) {
-  return <p role={error ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-xs ${error ? "border-red-200 bg-red-50 text-red-800" : "border-green-200 bg-green-50 text-green-900"}`}>{children}</p>;
+  return <p role={error ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-xs ${error ? "border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] text-[var(--color-danger-text)]" : "border-[var(--color-ok-border)] bg-[var(--color-ok-bg)] text-[var(--color-ok-text)]"}`}>{children}</p>;
 }
 
 export function VerifyEmailPage() {

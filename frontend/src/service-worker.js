@@ -9,6 +9,10 @@ registerRoute(
   new NavigationRoute(createHandlerBoundToURL("/index.html")),
 );
 
+self.addEventListener("message", (event) => {
+  if (event.origin && event.origin !== self.location.origin) return;
+});
+
 self.addEventListener("push", (event) => {
   let payload = {};
   try {

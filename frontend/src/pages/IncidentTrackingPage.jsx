@@ -11,17 +11,20 @@ import "leaflet/dist/leaflet.css";
 import {
   Activity,
   AlertCircle,
+  ArrowLeft,
   Check,
   CheckCircle2,
   Clock3,
   MapPin,
   MessageSquareText,
+  Moon,
   Phone,
   Radio,
   ShieldAlert,
   Siren,
   Flame,
   ShieldCheck,
+  Sun,
   Video,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -144,7 +147,7 @@ function TrackingMap({ incident, responder, eta }) {
     return (
       <section
         aria-label={t("tracking.mapLabel")}
-        className="grid min-h-56 place-items-center rounded-xl border border-border bg-slate-100 p-4 text-center md:min-h-72"
+        className="grid min-h-56 place-items-center rounded-xl border border-border bg-surface p-4 text-center md:min-h-72"
       >
         <EmptyState
           title={t("tracking.locationUnavailable")}
@@ -165,9 +168,9 @@ function TrackingMap({ incident, responder, eta }) {
   return (
     <section
       aria-label={t("tracking.mapLabel")}
-      className="relative h-56 overflow-hidden rounded-xl border border-border bg-[#f1f3f5] md:h-72"
+      className="relative h-56 overflow-hidden rounded-xl border border-border bg-surface md:h-72"
     >
-      <div className="absolute left-3 top-3 z-[500] inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-white/95 px-3 text-xs font-semibold text-foreground shadow-sm">
+      <div className="absolute left-3 top-3 z-[500] inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border bg-page/95 px-3 text-xs font-semibold text-foreground shadow-sm">
         <Clock3 aria-hidden="true" size={14} className="text-accent" />
         {eta == null
           ? t("tracking.etaPending")
@@ -182,7 +185,7 @@ function TrackingMap({ incident, responder, eta }) {
         dragging={false}
         doubleClickZoom={false}
         keyboard={false}
-        className="h-full w-full bg-[#f1f3f5]"
+        className="h-full w-full bg-surface"
         aria-label={t("tracking.mapAccessibleLabel")}
       >
         {roads.map((road, index) => (
@@ -230,7 +233,7 @@ function TrackingMap({ incident, responder, eta }) {
           responderPosition={responderPosition}
         />
       </MapContainer>
-      <p className="absolute bottom-2 right-2 z-[500] rounded bg-white/90 px-2 py-1 text-[10px] text-muted">
+      <p className="absolute bottom-2 right-2 z-[500] rounded bg-page/90 px-2 py-1 text-[10px] text-muted">
         {t("tracking.mapNote")}
       </p>
     </section>
@@ -332,7 +335,7 @@ function StatusTimeline({ incident, events }) {
                     ? "bg-success"
                     : current
                       ? "bg-accent"
-                      : "border border-border bg-white text-muted"
+                      : "border border-border bg-page text-muted"
                 }`}
               >
                 {completed ? (
@@ -378,7 +381,7 @@ function ResponderCard({
       {responder ? (
         <>
           <div className="flex items-start gap-3">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-blue-50 text-accent">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--color-icon-accent-bg)] text-accent">
               <ShieldAlert aria-hidden="true" size={22} />
             </span>
             <div className="min-w-0 flex-1">
@@ -414,7 +417,7 @@ function ResponderCard({
               type="button"
               onClick={onVideo}
               disabled={isStartingVideo}
-              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-2 text-sm font-semibold text-foreground hover:bg-slate-50 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-lg border border-border bg-page px-2 text-sm font-semibold text-foreground hover:bg-surface disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               {isStartingVideo ? (
                 <Spinner label={t("tracking.startingVideo")} size="small" />
@@ -426,7 +429,7 @@ function ResponderCard({
             <button
               type="button"
               onClick={onCall}
-              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-2 text-sm font-semibold text-foreground hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-lg border border-border bg-page px-2 text-sm font-semibold text-foreground hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <Phone aria-hidden="true" size={16} />
               {t("tracking.call")}
@@ -473,7 +476,7 @@ function ChatPanel({
           messages.map((message, index) => (
             <article
               key={message._id || message.id || `${message.created_at}-${index}`}
-              className="rounded-lg border border-border bg-white px-3 py-2 text-xs leading-5"
+              className="rounded-lg border border-border bg-page px-3 py-2 text-xs leading-5"
             >
               <p className="font-semibold text-foreground">
                 {message.message}
@@ -486,7 +489,7 @@ function ChatPanel({
             </article>
           ))
         ) : (
-          <p className="rounded-lg border border-border bg-white px-3 py-3 text-xs text-muted">
+          <p className="rounded-lg border border-border bg-page px-3 py-3 text-xs text-muted">
             {t("tracking.noMessages")}
           </p>
         )}
@@ -498,7 +501,7 @@ function ChatPanel({
             type="button"
             disabled={isSending}
             onClick={() => onQuickReply(t(`tracking.quickReplies.${reply}`))}
-            className="inline-flex min-h-12 items-center justify-center rounded-full border border-border bg-white px-3 text-xs font-semibold text-foreground hover:bg-slate-50 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="inline-flex min-h-12 items-center justify-center rounded-full border border-border bg-page px-3 text-xs font-semibold text-foreground hover:bg-surface disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {t(`tracking.quickReplies.${reply}`)}
           </button>
@@ -558,7 +561,7 @@ function createMeetingRoomName() {
   return `QuickReach-${roomId}`;
 }
 
-function TrackingHeader({ incident, incidentId, onCancel, canCancel }) {
+function TrackingHeader({ incident, incidentId, onCancel, canCancel, darkMode, toggleDarkMode }) {
   const { t } = useTranslation();
   const reference = getAlertReference(incidentId);
   const category = getVisibleCategory(incident, [], t);
@@ -566,9 +569,16 @@ function TrackingHeader({ incident, incidentId, onCancel, canCancel }) {
     incident.location_landmark || t("tracking.locationNotProvided");
 
   return (
-    <header className="border-b border-border bg-white">
+    <header className="border-b border-border bg-page">
       <div className="mx-auto flex min-h-[60px] max-w-6xl items-center justify-between gap-3 px-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2">
+          <Link
+            to="/"
+            aria-label="Back to home"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-border text-muted hover:bg-surface"
+          >
+            <ArrowLeft size={16} />
+          </Link>
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-alert text-white">
             <Siren aria-hidden="true" size={20} />
           </span>
@@ -586,11 +596,18 @@ function TrackingHeader({ incident, incidentId, onCancel, canCancel }) {
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-lg border border-border bg-white px-3 text-xs font-semibold text-foreground hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-4 sm:text-sm"
+            className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-lg border border-border bg-page px-3 text-xs font-semibold text-foreground hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-4 sm:text-sm"
           >
             {t("tracking.cancelAlert")}
           </button>
         )}
+        <button
+          onClick={toggleDarkMode}
+          aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-border text-muted hover:bg-surface"
+        >
+          {darkMode ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
       </div>
     </header>
   );
@@ -615,7 +632,7 @@ function TrackingFooter() {
             <a
               key={phone}
               href={`tel:${phone}`}
-              className="inline-flex min-h-12 items-center justify-center gap-1 rounded-lg border border-border bg-white px-2 text-[10px] font-semibold text-foreground hover:bg-slate-50 sm:gap-2 sm:px-3 sm:text-xs"
+              className="inline-flex min-h-12 items-center justify-center gap-1 rounded-lg border border-border bg-page px-2 text-[10px] font-semibold text-foreground hover:bg-surface sm:gap-2 sm:px-3 sm:text-xs"
             >
               <Icon aria-hidden="true" size={14} className="shrink-0 text-accent" />
               <span className="hidden sm:inline">{t(`home.officialNumbers.${phone}`)}</span>
@@ -865,7 +882,7 @@ export function IncidentTrackingPage() {
         {connection === "offline" && (
           <div
             role="status"
-            className="inline-flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
+            className="inline-flex items-start gap-2 rounded-lg border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-sm text-[var(--color-warning-text)]"
           >
             <Radio aria-hidden="true" className="mt-0.5 shrink-0" size={17} />
             <span>{t("tracking.offlineStaleMessage")}</span>
@@ -874,7 +891,7 @@ export function IncidentTrackingPage() {
         {isVerificationRequired && (
           <div
             role="status"
-            className="inline-flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
+            className="inline-flex items-start gap-2 rounded-lg border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-sm text-[var(--color-warning-text)]"
           >
             <AlertCircle aria-hidden="true" className="mt-0.5 shrink-0" size={17} />
             <span>{t("tracking.verificationNotice")}</span>
@@ -935,22 +952,11 @@ function TrackingPageShell({
   canCancel = false,
 }) {
   const { t } = useTranslation();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const statusDescriptions = {
-    online: t("tracking.liveUpdatesActive"),
-    sent: t("tracking.liveUpdatesActive"),
-    offline: t("tracking.offlineDescription"),
-    reconnecting: t("tracking.reconnectingDescription"),
-    sending: t("tracking.liveUpdatesActive"),
-    queued: t("tracking.offlineDescription"),
-  };
+  const darkMode = useUiStore((s) => s.darkMode);
+  const toggleDarkMode = useUiStore((s) => s.toggleDarkMode);
 
   return (
-    <div className="flex min-h-screen flex-col bg-page text-foreground">
+    <div data-theme={darkMode ? "dark" : undefined} className="flex min-h-screen flex-col bg-page text-foreground">
       <a className="skip-link" href="#tracking-main">
         {t("app.skipToContent")}
       </a>
@@ -959,31 +965,10 @@ function TrackingPageShell({
         incidentId={incidentId}
         onCancel={onCancel}
         canCancel={canCancel}
+        darkMode={darkMode}
+        toggleDarkMode={toggleDarkMode}
       />
-      <div
-        role="status"
-        aria-live="polite"
-        className="flex min-h-8 items-center gap-2 border-b border-border bg-surface px-4 text-[10px] sm:px-6 sm:text-xs"
-      >
-        <span
-          aria-hidden="true"
-          className={`h-2 w-2 shrink-0 rounded-full ${
-            connection === "online" || connection === "sent"
-              ? "bg-success"
-              : "bg-warning"
-          }`}
-        />
-        <span className="font-semibold">{connectionLabel}</span>
-        <span className="min-w-0 truncate text-muted">
-          {statusDescriptions[connection]}
-        </span>
-        <time className="ml-auto shrink-0 text-muted">
-          {new Date(now).toLocaleTimeString("en-GB", {
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
-        </time>
-      </div>
+
       <main
         id="tracking-main"
         className="mx-auto w-full max-w-6xl flex-1 px-3 pb-28 pt-4 sm:px-6 md:pb-6"

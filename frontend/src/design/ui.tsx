@@ -35,7 +35,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     const styles: Record<ButtonVariant, string> = {
       primary: "bg-accent text-white hover:bg-blue-800",
       danger: "bg-alert text-white hover:bg-alert-hover",
-      ghost: "border border-border bg-white text-foreground hover:bg-surface",
+      ghost: "border border-border bg-page text-foreground hover:bg-surface",
     };
 
     return (
@@ -150,7 +150,7 @@ export const TextField = forwardRef<
       {...props}
       ref={ref}
       className={cn(
-        "min-h-12 w-full rounded-[10px] border border-border bg-white px-3 text-base text-foreground placeholder:text-muted focus:border-accent disabled:cursor-not-allowed disabled:bg-surface",
+        "min-h-12 w-full rounded-[10px] border border-border bg-page px-3 text-base text-foreground placeholder:text-muted focus:border-accent disabled:cursor-not-allowed disabled:bg-surface",
         className,
       )}
     />
@@ -170,7 +170,7 @@ export function Select({
     <select
       {...props}
       className={cn(
-        "min-h-12 w-full rounded-[10px] border border-border bg-white px-3 text-base text-foreground focus:border-accent disabled:cursor-not-allowed disabled:bg-surface",
+        "min-h-12 w-full rounded-[10px] border border-border bg-page px-3 text-base text-foreground focus:border-accent disabled:cursor-not-allowed disabled:bg-surface",
         className,
       )}
     >
@@ -187,10 +187,39 @@ export function Textarea({
     <textarea
       {...props}
       className={cn(
-        "min-h-28 w-full rounded-[10px] border border-border bg-white p-3 text-base text-foreground placeholder:text-muted focus:border-accent",
+        "min-h-28 w-full rounded-[10px] border border-border bg-page p-3 text-base text-foreground placeholder:text-muted focus:border-accent",
         className,
       )}
     />
+  );
+}
+
+export const AppButton = Button;
+export const AppInput = TextField;
+export const AppSelect = Select;
+export const AppModal = Modal;
+
+export function AppTable({
+  columns,
+  rows,
+  rowKey,
+  empty = "No records found.",
+  tone = "light",
+}: {
+  columns: { key: string; label: string; render?: (row: Record<string, unknown>) => ReactNode }[];
+  rows: Record<string, unknown>[];
+  rowKey: string;
+  empty?: string;
+  tone?: "light" | "dark";
+}) {
+  return (
+    <div className="overflow-x-auto rounded-xl shadow-sm ring-1 bg-page ring-border">
+      <table className="w-full min-w-[560px] text-left text-sm">
+        <thead className="text-xs bg-surface text-muted"><tr>{columns.map((column) => <th key={column.key} className="px-4 py-3 font-semibold">{column.label}</th>)}</tr></thead>
+        <tbody className="divide-y divide-border">{rows.map((row) => <tr key={String(row[rowKey])} className="text-foreground hover:bg-surface/70">{columns.map((column) => <td key={column.key} className="px-4 py-3">{column.render ? column.render(row) : String(row[column.key] ?? "—")}</td>)}</tr>)}</tbody>
+      </table>
+      {!rows.length && <p className="px-4 py-8 text-center text-sm text-muted">{empty}</p>}
+    </div>
   );
 }
 
@@ -228,12 +257,12 @@ export function Switch({
       onClick={() => onChange(!checked)}
       className={cn(
         "relative inline-flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors disabled:opacity-60",
-        checked ? "bg-success" : "bg-slate-400",
+        checked ? "bg-success" : "bg-muted",
       )}
     >
       <span
         className={cn(
-          "h-6 w-6 rounded-full bg-white transition-transform",
+          "h-6 w-6 rounded-full bg-page transition-transform",
           checked && "translate-x-6",
         )}
       />
@@ -252,10 +281,10 @@ export function Badge({
 }) {
   const tones = {
     neutral: "bg-surface text-foreground",
-    info: "bg-blue-50 text-blue-900",
-    success: "bg-green-50 text-green-900",
-    warning: "bg-amber-50 text-amber-950",
-    critical: "bg-red-50 text-red-900",
+    info: "bg-accent/10 text-accent",
+    success: "bg-success/10 text-success",
+    warning: "bg-warning/10 text-warning",
+    critical: "bg-alert/10 text-alert",
   };
   return (
     <span
@@ -279,7 +308,7 @@ export function Card({
     <section
       {...props}
       className={cn(
-        "rounded-xl border border-border bg-white p-4 shadow-sm",
+        "rounded-xl border border-border bg-page p-4 shadow-sm",
         className,
       )}
     >
@@ -311,7 +340,7 @@ export function Skeleton({ className }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
-      className={cn("block animate-pulse rounded-md bg-slate-200", className)}
+      className={cn("block animate-pulse rounded-md bg-border", className)}
     />
   );
 }
@@ -343,8 +372,8 @@ export function ErrorState({
 }) {
   const { t } = useTranslation();
   return (
-    <div role="alert" className="grid justify-items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4">
-      <p className="text-sm text-red-950">{message}</p>
+    <div role="alert" className="grid justify-items-start gap-3 rounded-xl border border-alert/30 bg-alert/10 p-4">
+      <p className="text-sm text-alert">{message}</p>
       {onRetry && (
         <Button variant="ghost" onClick={onRetry}>
           {t("app.retry")}
@@ -365,7 +394,7 @@ export function OfflineState({
   return (
     <section
       role="status"
-      className="grid gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950"
+      className="grid gap-2 rounded-xl border border-warning/30 bg-warning/10 p-4 text-warning"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-semibold">{t("errors.offline")}</p>
@@ -401,7 +430,7 @@ export function Modal({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4"
+      className="fixed inset-0 z-50 grid place-items-center bg-foreground/20 p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -412,7 +441,7 @@ export function Modal({
         aria-label={title}
         tabIndex={-1}
         ref={dialogRef}
-        className="max-h-[90vh] w-full max-w-lg overflow-auto rounded-xl bg-white p-5 text-foreground shadow-xl"
+        className="max-h-[90vh] w-full max-w-lg overflow-auto rounded-xl bg-page p-5 text-foreground shadow-xl"
       >
         <header className="mb-4 flex items-center justify-between gap-4">
           <h2 className="text-lg font-bold">{title}</h2>
@@ -474,7 +503,7 @@ export function Drawer({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/50"
+      className="fixed inset-0 z-50 bg-foreground/20"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -485,7 +514,7 @@ export function Drawer({
         aria-label={title}
         tabIndex={-1}
         ref={dialogRef}
-        className="ml-auto h-full w-full max-w-lg overflow-auto bg-white p-5 text-foreground shadow-xl"
+        className="ml-auto h-full w-full max-w-lg overflow-auto bg-page p-5 text-foreground shadow-xl"
       >
         <header className="mb-5 flex items-center justify-between gap-4">
           <h2 className="text-lg font-bold">{title}</h2>
@@ -514,7 +543,7 @@ export function BottomSheet({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end bg-slate-950/50 sm:items-center sm:justify-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end bg-foreground/20 sm:items-center sm:justify-center sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -525,7 +554,7 @@ export function BottomSheet({
         aria-label={title}
         tabIndex={-1}
         ref={dialogRef}
-        className="max-h-[90vh] w-full overflow-auto rounded-t-2xl bg-white p-5 text-foreground sm:max-w-lg sm:rounded-2xl"
+        className="max-h-[90vh] w-full overflow-auto rounded-t-2xl bg-page p-5 text-foreground sm:max-w-lg sm:rounded-2xl"
       >
         <header className="mb-4 flex items-center justify-between">
           <h2 className="font-bold">{title}</h2>
@@ -642,10 +671,10 @@ export function Toast({
       className={cn(
         "flex items-center justify-between gap-3 rounded-xl border p-3 text-sm",
         tone === "error"
-          ? "border-red-200 bg-red-50 text-red-950"
+          ? "border-alert/30 bg-alert/10 text-alert"
           : tone === "success"
-            ? "border-green-200 bg-green-50 text-green-950"
-            : "border-blue-200 bg-blue-50 text-blue-950",
+            ? "border-success/30 bg-success/10 text-success"
+            : "border-accent/30 bg-accent/10 text-accent",
       )}
     >
       <span>{message}</span>

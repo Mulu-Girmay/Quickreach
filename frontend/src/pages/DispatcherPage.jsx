@@ -25,9 +25,9 @@ import { VideoSOSModal } from "../components/VideoSOSModal";
 import { cn } from "../lib/utils";
 import { apiFetch } from "../lib/api";
 import { connectSocket } from "../lib/socket";
+import { useUiStore } from "../app/uiStore";
 import { CurrentIncident } from "./components/CurrentIncident";
 import { VolunteerManagementTab } from "./components/VolunteerManagementTab";
-import { DispatcherSidebar } from "../components/DispatcherSidebar";
 
 const ALERT_SOUND_URL =
   "https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3"; // Urgent Emergency Alarm
@@ -36,6 +36,7 @@ const DISPATCH_SOUND_URL =
 
 export const DispatcherPage = () => {
   const { user } = useAuth();
+  const staffTheme = useUiStore((state) => state.staffTheme);
   const [incidents, setIncidents] = useState([]);
   const [hospitals, setHospitals] = useState([]);
   const [volunteers, setVolunteers] = useState([]);
@@ -468,21 +469,20 @@ export const DispatcherPage = () => {
     .slice(0, 5);
 
   return (
-    <div className="emergency-shell flex min-h-screen flex-col md:h-screen md:flex-row bg-[#0f1419] overflow-hidden font-sans text-slate-100">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {volunteerHelpRequests.length > 0 && <section aria-live="assertive" className="fixed inset-x-3 top-3 z-[1200] mx-auto max-w-2xl space-y-2">
-        {volunteerHelpRequests.map((request) => <article key={request.request_id || `${request.volunteer_id}-${request.created_at}`} className="flex items-center justify-between gap-3 rounded-xl border border-red-400/50 bg-red-950 p-4 text-white shadow-2xl">
-          <div><p className="font-bold">Volunteer needs help: {request.volunteer_name}</p><p className="text-xs text-red-100">Location: {Number(request.lat).toFixed(5)}, {Number(request.lng).toFixed(5)}</p></div>
+        {volunteerHelpRequests.map((request) => <article key={request.request_id || `${request.volunteer_id}-${request.created_at}`} className="flex items-center justify-between gap-3 rounded-xl border border-alert/50 bg-alert/20 p-4 text-staff-foreground shadow-2xl">
+          <div><p className="font-bold">Volunteer needs help: {request.volunteer_name}</p><p className="text-xs text-alert/90">Location: {Number(request.lat).toFixed(5)}, {Number(request.lng).toFixed(5)}</p></div>
           <div className="flex shrink-0 items-center gap-2"><a href={`https://www.google.com/maps?q=${request.lat},${request.lng}`} target="_blank" rel="noreferrer" className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-red-950">Open map</a><button aria-label="Resolve help request" onClick={async () => { if (request.request_id) await apiFetch(`/api/volunteers/help-requests/${request.request_id}`, { method: "PATCH", body: { status: "resolved" } }); setVolunteerHelpRequests((items) => items.filter((item) => item !== request)); }} className="rounded-lg border border-white/30 px-3 py-2 text-xs">Resolved</button></div>
         </article>)}
       </section>}
-      <DispatcherSidebar />
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {/* Top Tab Switcher */}
-        <header className="flex min-h-12 items-center justify-between gap-2 border-b border-slate-800 bg-[#1a212a] px-3 py-1.5 shrink-0 z-30">
+        <header className="flex min-h-12 items-center justify-between gap-2 border-b border-staff-border bg-staff-surface px-3 py-1.5 shrink-0 z-30">
           <div className="flex min-w-0 items-center gap-2">
             <div className="mr-1 flex min-w-0 items-center gap-2">
-              <span className="max-w-[110px] truncate text-xs font-bold text-slate-100 sm:max-w-none sm:text-sm">{user?.agency_name || "Health Agency"}</span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-green-900/60 px-2 py-1 text-[9px] font-semibold text-green-200"><span className="h-1.5 w-1.5 rounded-full bg-green-400" />Connected</span>
+              <span className="max-w-[110px] truncate text-xs font-bold text-staff-foreground sm:max-w-none sm:text-sm">{user?.agency_name || "Health Agency"}</span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-1 text-[9px] font-semibold text-success"><span className="h-1.5 w-1.5 rounded-full bg-success" />Connected</span>
             </div>
             <button
               onClick={() => setActiveMainTab("incidents")}
@@ -490,7 +490,7 @@ export const DispatcherPage = () => {
                 "flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[10px] font-semibold transition-all",
                 activeMainTab === "incidents"
                   ? "bg-blue-700 text-white"
-                  : "text-slate-400 hover:bg-slate-800 hover:text-white",
+                  : "text-staff-muted hover:bg-staff-border hover:text-staff-foreground",
               )}
             >
               <ListChecks className="h-4 w-4" />
@@ -508,17 +508,17 @@ export const DispatcherPage = () => {
                 "flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[10px] font-semibold transition-all",
                 activeMainTab === "volunteers"
                   ? "bg-blue-700 text-white"
-                  : "text-slate-400 hover:bg-slate-800 hover:text-white",
+                  : "text-staff-muted hover:bg-staff-border hover:text-staff-foreground",
               )}
             >
               <Users className="h-4 w-4" />
               <span>Volunteer approvals</span>
-              <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-black text-slate-300">
+              <span className="rounded-full bg-staff-border px-2 py-0.5 text-[10px] font-black text-staff-foreground/80">
                 {volunteers.length}
               </span>
               {volunteers.filter((v) => v.approval_status === "pending").length >
                 0 && (
-                <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-black text-amber-300 border border-amber-500/30">
+                <span className="rounded-full bg-warning/20 px-2 py-0.5 text-[10px] font-black text-warning border border-warning/30">
                   {
                     volunteers.filter((v) => v.approval_status === "pending")
                       .length
@@ -530,10 +530,10 @@ export const DispatcherPage = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-slate-400">
+            <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-staff-muted">
               <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-success"></span>
               </span>
               <span>
                 {volunteers.filter((v) => v.is_online).length} online
@@ -544,7 +544,7 @@ export const DispatcherPage = () => {
               onClick={toggleSound}
               aria-label={isSoundEnabled ? "Mute incident alerts" : "Enable incident alert sound"}
               title={isSoundEnabled ? "Mute incident alerts" : "Enable incident alert sound"}
-              className={cn("inline-flex min-h-9 items-center gap-2 rounded-lg border px-2.5 text-xs font-semibold", hasUnacknowledgedSOS && !isSoundEnabled ? "border-red-500 bg-red-950 text-red-100" : "border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800")}
+              className={cn("inline-flex min-h-9 items-center gap-2 rounded-lg border px-2.5 text-xs font-semibold", hasUnacknowledgedSOS && !isSoundEnabled ? "border-red-500 bg-alert/20 text-alert/90" : "border-staff-border bg-staff-surface text-staff-foreground hover:bg-staff-border")}
             >
               {isSoundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
               <span className="hidden sm:inline">{isSoundEnabled ? "Sound on" : "Sound off"}</span>
@@ -574,7 +574,7 @@ export const DispatcherPage = () => {
             {/* Sidebar - Incident List */}
             <aside
               className={cn(
-                "w-full lg:w-[196px] lg:min-w-[196px] max-h-[52vh] lg:max-h-none bg-[#10161d] border-r border-slate-800 flex flex-col z-20",
+                "w-full lg:w-[196px] lg:min-w-[196px] max-h-[52vh] lg:max-h-none bg-staff-page border-r border-staff-border flex flex-col z-20",
                 selectedIncident && "hidden lg:flex",
               )}
             >
@@ -586,28 +586,28 @@ export const DispatcherPage = () => {
                 getIncidentId={getIncidentId}
                 getLocationName={getTrackedLocationName}
               />
-        <header className="hidden p-5 sm:p-8 border-b border-slate-800 bg-transparent">
+        <header className="hidden p-5 sm:p-8 border-b border-staff-border bg-transparent">
           <div className="flex items-center justify-between mb-2">
-            <h1 className="text-2xl font-black text-white flex items-center gap-2 tracking-tighter">
-              <div className="bg-red-600 p-1.5 rounded-lg shadow-lg shadow-red-900/20">
-                <Bell className="text-white w-5 h-5 fill-white" />
+            <h1 className="text-2xl font-black text-staff-foreground flex items-center gap-2 tracking-tighter">
+              <div className="bg-alert p-1.5 rounded-lg shadow-lg shadow-alert/20">
+                <Bell className="text-staff-foreground w-5 h-5 fill-current" />
               </div>
-              QUICKREACH <span className="text-red-600">HQ</span>
+              QUICKREACH <span className="text-alert">HQ</span>
             </h1>
             {/* Sound toggle — glows red + pulses when an SOS arrived while muted */}
             <div className="relative ml-2 hidden">
               {hasUnacknowledgedSOS && (
-                <span className="absolute -inset-1.5 rounded-xl bg-red-500 animate-ping opacity-60 pointer-events-none" />
+                <span className="absolute -inset-1.5 rounded-xl bg-alert animate-ping opacity-60 pointer-events-none" />
               )}
               <button
                 onClick={toggleSound}
                 className={cn(
-                  "relative bg-slate-800 p-1.5 rounded-lg border hover:bg-slate-700 transition-colors group",
+                  "relative bg-staff-border p-1.5 rounded-lg border hover:bg-staff-border transition-colors group",
                   isSoundEnabled
-                    ? "border-red-500/30"
+                    ? "border-alert/30"
                     : hasUnacknowledgedSOS
                       ? "border-red-500 shadow-[0_0_12px_rgba(239,68,68,0.6)]"
-                      : "border-red-500/30",
+                      : "border-alert/30",
                 )}
                 title={
                   isSoundEnabled
@@ -618,14 +618,14 @@ export const DispatcherPage = () => {
                 }
               >
                 {isSoundEnabled ? (
-                  <Volume2 className="w-5 h-5 text-red-500" />
+                  <Volume2 className="w-5 h-5 text-alert" />
                 ) : (
                   <VolumeX
                     className={cn(
                       "w-5 h-5",
                       hasUnacknowledgedSOS
-                        ? "text-red-400 animate-pulse"
-                        : "text-red-500",
+                        ? "text-alert animate-pulse"
+                        : "text-alert",
                     )}
                   />
                 )}
@@ -635,9 +635,9 @@ export const DispatcherPage = () => {
 
           {/* Missed-SOS nudge banner */}
           {hasUnacknowledgedSOS && (
-            <div className="mt-3 flex items-center gap-2 bg-red-600/20 border border-red-500/40 rounded-xl px-3 py-2 animate-pulse">
-              <Bell className="w-3.5 h-3.5 text-red-400 fill-red-400 shrink-0" />
-              <p className="text-[10px] font-black text-red-400 uppercase tracking-wider flex-1">
+            <div className="mt-3 flex items-center gap-2 bg-alert/15 border border-red-500/40 rounded-xl px-3 py-2 animate-pulse">
+              <Bell className="w-3.5 h-3.5 text-alert fill-red-400 shrink-0" />
+              <p className="text-[10px] font-black text-alert uppercase tracking-wider flex-1">
                 SOS received — Enable sound to hear alerts
               </p>
               <button
@@ -645,7 +645,7 @@ export const DispatcherPage = () => {
                   pendingAlertRef.current = false;
                   setHasUnacknowledgedSOS(false);
                 }}
-                className="text-red-500 text-[9px] font-black uppercase tracking-widest hover:text-red-300 ml-1"
+                className="text-alert text-[9px] font-black uppercase tracking-widest hover:text-alert/80 ml-1"
               >
                 Dismiss
               </button>
@@ -658,8 +658,8 @@ export const DispatcherPage = () => {
         <div className="!hidden flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
           {activeIncidents.length === 0 && (
             <div className="flex flex-col items-center justify-center py-20 opacity-20">
-              <Clock className="w-12 h-12 text-slate-400 mb-2" />
-              <p className="font-black uppercase tracking-widest text-[10px] text-slate-400 text-center">
+              <Clock className="w-12 h-12 text-staff-muted mb-2" />
+              <p className="font-black uppercase tracking-widest text-[10px] text-staff-muted text-center">
                 No Active Signals
               </p>
             </div>
@@ -683,11 +683,11 @@ export const DispatcherPage = () => {
                   className={cn(
                     "p-3 rounded-2xl border-2 transition-all duration-300 cursor-pointer group",
                     selectedIncidentId === incidentId
-                      ? "bg-white border-white text-slate-900 shadow-[0_0_30px_rgba(255,255,255,0.1)] scale-[0.98]"
-                      : "bg-slate-800/40 border-slate-800 text-slate-400 hover:border-slate-700 hover:bg-slate-800",
+                      ? "bg-staff-foreground border-staff-foreground text-staff-page shadow-[0_0_30px_rgba(232,234,237,0.1)] scale-[0.98]"
+                      : "bg-staff-border/40 border-staff-border text-staff-muted hover:border-staff-border hover:bg-staff-border",
                     incident.status === "Pending" &&
                       selectedIncidentId !== incidentId &&
-                      "border-red-600/30 bg-red-600/5",
+                      "border-alert/30 bg-alert/5",
                   )}
                 >
                   <div className="flex justify-between items-center mb-2">
@@ -695,10 +695,10 @@ export const DispatcherPage = () => {
                       className={cn(
                         "text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest border",
                         incident.type === "Fire"
-                          ? "bg-red-500/10 border-red-500/20 text-red-500"
-                          : "bg-red-500/10 border-red-500/20 text-red-500",
+                          ? "bg-alert/10 border-alert/20 text-alert"
+                          : "bg-alert/10 border-alert/20 text-alert",
                         selectedIncidentId === incidentId &&
-                          "bg-slate-900 text-white border-slate-900",
+                          "bg-staff-surface text-staff-foreground border-staff-border",
                       )}
                     >
                       {incident.type}
@@ -713,7 +713,7 @@ export const DispatcherPage = () => {
                   </div>
 
                   {incident.offline_created && (
-                    <div className="mb-3 inline-flex items-center rounded-full border border-red-400/30 bg-red-500/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-red-300">
+                    <div className="mb-3 inline-flex items-center rounded-full border border-alert/30 bg-alert/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-alert/80">
                       Delayed report
                     </div>
                   )}
@@ -723,8 +723,8 @@ export const DispatcherPage = () => {
                       className={cn(
                         "text-base font-black tracking-tight",
                         selectedIncidentId === incidentId
-                          ? "text-slate-900"
-                          : "text-slate-200",
+                          ? "text-staff-page"
+                          : "text-staff-foreground",
                       )}
                     >
                       {incident.reporter_phone}
@@ -736,15 +736,15 @@ export const DispatcherPage = () => {
                       className={cn(
                         "text-[10px] font-black px-2 py-0.5 rounded uppercase tracking-tighter",
                         incident.status === "Pending"
-                          ? "text-red-600 bg-red-600/10 animate-pulse"
-                          : "text-red-600 bg-red-600/10",
+                          ? "text-alert bg-alert/10 animate-pulse"
+                          : "text-alert bg-alert/10",
                       )}
                     >
                       {incident.status}
                     </div>
                     <div className="flex gap-2">
-                      <div className="text-[9px] font-black uppercase tracking-widest text-red-300 flex items-center gap-1 bg-slate-800/90 border border-red-400/30 px-2 py-1 rounded-lg">
-                        <MapPin className="w-3 h-3 text-red-300" />
+                      <div className="text-[9px] font-black uppercase tracking-widest text-alert/80 flex items-center gap-1 bg-staff-surface/90 border border-alert/30 px-2 py-1 rounded-lg">
+                        <MapPin className="w-3 h-3 text-alert/80" />
                         {Number.isFinite(Number(incident.lat)) &&
                         Number.isFinite(Number(incident.lng))
                           ? getTrackedLocationName(
@@ -760,7 +760,7 @@ export const DispatcherPage = () => {
                             e.stopPropagation();
                             updateStatus(incidentId, "Dispatched");
                           }}
-                          className="bg-slate-900 text-white text-[10px] font-black px-4 py-2 rounded-xl hover:bg-red-600 transition-colors shadow-lg"
+                          className="bg-staff-surface text-staff-foreground text-[10px] font-black px-4 py-2 rounded-xl hover:bg-alert transition-colors shadow-lg"
                         >
                           ACTIVATE
                         </button>
@@ -772,8 +772,8 @@ export const DispatcherPage = () => {
                       className={cn(
                         "mt-3 text-[9px] font-black uppercase tracking-widest flex items-center gap-1 px-2 py-1 rounded-lg border w-fit",
                         full
-                          ? "text-red-300 bg-red-900/30 border-red-400/30"
-                          : "text-red-300 bg-red-900/30 border-red-400/30",
+                          ? "text-alert/80 bg-alert/15 border-alert/30"
+                          : "text-alert/80 bg-alert/15 border-alert/30",
                       )}
                       title={`${hosp.name} (${currentCap}/${maxCap})${
                         hosp.beds_updated_at
@@ -784,7 +784,7 @@ export const DispatcherPage = () => {
                       Nearest Hospital: {hosp.name}{" "}
                       {maxCap > 0 ? `${currentCap}/${maxCap}` : ""}
                       {hosp.beds_updated_at ? null : (
-                        <span className="ml-1 text-amber-400" title="Capacity data may be stale">⚠</span>
+                        <span className="ml-1 text-warning" title="Capacity data may be stale">⚠</span>
                       )}
                     </div>
                   )}
@@ -797,11 +797,11 @@ export const DispatcherPage = () => {
           {resolvedHistory.length > 0 && (
             <div className="mt-10 hidden">
               <div className="flex items-center gap-2 mb-4 px-2">
-                <div className="h-px bg-slate-800 flex-1" />
-                <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
+                <div className="h-px bg-staff-border flex-1" />
+                <span className="text-[10px] font-black text-staff-muted uppercase tracking-widest">
                   Recent History
                 </span>
-                <div className="h-px bg-slate-800 flex-1" />
+                <div className="h-px bg-staff-border flex-1" />
               </div>
 
               <div className="space-y-2">
@@ -815,8 +815,8 @@ export const DispatcherPage = () => {
                         className={cn(
                           "p-3 rounded-2xl border transition-all duration-300 cursor-pointer flex items-center justify-between",
                           selectedIncidentId === incidentId
-                            ? "bg-slate-100 border-white text-slate-900"
-                            : "bg-slate-800/20 border-white/5 text-slate-500 hover:bg-slate-800/40",
+                            ? "bg-staff-foreground border-staff-foreground text-staff-page"
+                            : "bg-staff-border/20 border-staff-border text-staff-muted hover:bg-staff-border/40",
                         )}
                       >
                         <div className="flex items-center gap-3">
@@ -824,8 +824,8 @@ export const DispatcherPage = () => {
                             className={cn(
                               "w-4 h-4",
                               selectedIncidentId === incidentId
-                                ? "text-red-600"
-                                : "text-slate-600",
+                                ? "text-alert"
+                                : "text-staff-muted",
                             )}
                           />
                           <div>
@@ -858,15 +858,15 @@ export const DispatcherPage = () => {
 
         <main className="flex min-h-0 min-w-0 flex-1 relative flex-col lg:flex-row">
         {selectedIncident && (
-          <header className="relative z-[500] flex items-center justify-between border-b border-slate-800 bg-slate-900 px-4 py-3 sm:px-8 lg:hidden">
+          <header className="relative z-[500] flex items-center justify-between border-b border-staff-border bg-staff-surface px-4 py-3 sm:px-8 lg:hidden">
             <div className="flex items-center gap-3">
-              <div className="rounded-xl bg-red-600 p-2"><AlertTriangle className="h-5 w-5 text-white" /></div>
-              <div><p className="text-[10px] font-black uppercase tracking-[0.25em] text-red-400">Selected incident</p><h1 className="text-lg font-black text-white sm:text-2xl">{selectedIncident.type} emergency</h1><p className="text-xs text-slate-400">{selectedIncident.reporter_phone} · {selectedIncident.status}</p></div>
+              <div className="rounded-xl bg-alert p-2"><AlertTriangle className="h-5 w-5 text-white" /></div>
+              <div><p className="text-[10px] font-black uppercase tracking-[0.25em] text-alert">Selected incident</p><h1 className="text-lg font-black text-staff-foreground sm:text-2xl">{selectedIncident.type} emergency</h1><p className="text-xs text-staff-muted">{selectedIncident.reporter_phone} · {selectedIncident.status}</p></div>
             </div>
-            <button onClick={() => setSelectedIncident(null)} className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-black uppercase tracking-wider text-slate-300 hover:bg-red-600 hover:text-white">Back to incidents</button>
+            <button onClick={() => setSelectedIncident(null)} className="rounded-xl bg-staff-border px-4 py-2 text-xs font-black uppercase tracking-wider text-staff-muted hover:bg-alert hover:text-white">Back to incidents</button>
           </header>
         )}
-        <div className="relative min-h-0 min-w-0 flex-1 bg-slate-950">
+        <div className="relative min-h-0 min-w-0 flex-1 bg-staff-page">
           <IncidentMap
             userLocation={
               selectedIncident
@@ -888,13 +888,13 @@ export const DispatcherPage = () => {
           />
 
           {!selectedIncident && (
-            <div className="absolute inset-0 z-[300] overflow-y-auto bg-slate-950 p-5 sm:p-8 lg:p-12">
+            <div className="absolute inset-0 z-[300] overflow-y-auto bg-staff-page p-5 sm:p-8 lg:p-12">
               <div className="mx-auto max-w-xl">
-                <div className="mb-6 flex items-center justify-between border-b border-slate-800 pb-4">
-                  <div><p className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500">Incident records</p><h2 className="mt-1 text-2xl font-black text-white">Resolved history</h2></div>
-                  <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-bold text-slate-400">{resolvedHistory.length} resolved</span>
+                <div className="mb-6 flex items-center justify-between border-b border-staff-border pb-4">
+                  <div><p className="text-[10px] font-black uppercase tracking-[0.3em] text-staff-muted">Incident records</p><h2 className="mt-1 text-2xl font-black text-staff-foreground">Resolved history</h2></div>
+                  <span className="rounded-full bg-staff-border px-3 py-1 text-xs font-bold text-staff-muted">{resolvedHistory.length} resolved</span>
                 </div>
-                {resolvedHistory.length === 0 ? <div className="rounded-xl border border-white/10 bg-slate-900 p-8 text-center text-xs text-slate-500">No resolved incidents yet.</div> : <div className="space-y-2">{resolvedHistory.map((incident) => { const incidentId = getIncidentId(incident); return <button key={incidentId} onClick={() => setSelectedIncident(incident)} className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-left hover:border-red-500/50"><div><p className="text-sm font-bold text-white">{incident.reporter_phone}</p><p className="mt-1 text-[10px] uppercase tracking-widest text-slate-500">{incident.type} · Resolved</p></div><span className="text-[10px] text-slate-500">{new Date(incident.updated_at || incident.created_at).toLocaleString()}</span></button>; })}</div>}
+                {resolvedHistory.length === 0 ? <div className="rounded-xl border border-staff-border bg-staff-surface p-8 text-center text-xs text-staff-muted">No resolved incidents yet.</div> : <div className="space-y-2">{resolvedHistory.map((incident) => { const incidentId = getIncidentId(incident); return <button key={incidentId} onClick={() => setSelectedIncident(incident)} className="flex w-full items-center justify-between rounded-xl border border-staff-border bg-staff-surface px-3 py-2 text-left hover:border-red-500/50"><div><p className="text-sm font-bold text-staff-foreground">{incident.reporter_phone}</p><p className="mt-1 text-[10px] uppercase tracking-widest text-staff-muted">{incident.type} · Resolved</p></div><span className="text-[10px] text-staff-muted">{new Date(incident.updated_at || incident.created_at).toLocaleString()}</span></button>; })}</div>}
               </div>
             </div>
           )}
@@ -905,15 +905,15 @@ export const DispatcherPage = () => {
               className={cn(
                 "px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest border transition-all shadow-2xl backdrop-blur-md w-48 text-left flex justify-between items-center group",
                 showHeatmap
-                  ? "bg-red-600 text-white border-red-400"
-                  : "bg-slate-900/80 text-slate-400 border-white/5",
+                  ? "bg-alert text-white border-alert"
+                  : "bg-staff-surface/80 text-staff-muted border-staff-border",
               )}
             >
               <span>Density Heatmap</span>
               <div
                 className={cn(
                   "w-1.5 h-1.5 rounded-full",
-                  showHeatmap ? "bg-white animate-pulse" : "bg-slate-700",
+                  showHeatmap ? "bg-staff-foreground animate-pulse" : "bg-staff-border",
                 )}
               />
             </button>
@@ -923,15 +923,15 @@ export const DispatcherPage = () => {
               className={cn(
                 "px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest border transition-all shadow-2xl backdrop-blur-md w-48 text-left flex justify-between items-center",
                 showVolunteers
-                  ? "bg-red-600 text-white border-red-400"
-                  : "bg-slate-900/80 text-slate-400 border-white/5",
+                  ? "bg-alert text-white border-alert"
+                  : "bg-staff-surface/80 text-staff-muted border-staff-border",
               )}
             >
               <span>Volunteer Network</span>
               <div
                 className={cn(
                   "w-1.5 h-1.5 rounded-full",
-                  showVolunteers ? "bg-white animate-pulse" : "bg-slate-700",
+                  showVolunteers ? "bg-staff-foreground animate-pulse" : "bg-staff-border",
                 )}
               />
             </button>
@@ -950,24 +950,24 @@ export const DispatcherPage = () => {
           {/* Top Info Bar */}
           {!selectedIncident && (
             <div className="absolute top-10 left-10 z-10 animate-in fade-in slide-in-from-left duration-700">
-              <div className="bg-slate-900/80 backdrop-blur-xl border border-white/5 p-6 rounded-[2.5rem] shadow-2xl min-w-[300px]">
+              <div className="bg-staff-surface/80 backdrop-blur-xl border border-staff-border p-6 rounded-[2.5rem] shadow-2xl min-w-[300px]">
                 <div className="flex justify-between items-start mb-4">
                   <div>
-                    <p className="text-slate-500 text-[9px] font-black uppercase tracking-[0.4em] mb-1">
+                    <p className="text-staff-muted text-[9px] font-black uppercase tracking-[0.4em] mb-1">
                       Fleet Telemetry
                     </p>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-2xl font-black italic tracking-tighter text-white">
+                      <span className="text-2xl font-black italic tracking-tighter text-staff-foreground">
                         READY
                       </span>
-                      <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
+                      <div className="w-2 h-2 bg-alert rounded-full animate-pulse" />
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-slate-500 text-[9px] font-black uppercase tracking-[0.4em] mb-1">
+                    <p className="text-staff-muted text-[9px] font-black uppercase tracking-[0.4em] mb-1">
                       Signal Mode
                     </p>
-                    <span className="text-[10px] font-black text-red-500 uppercase tracking-widest bg-red-500/10 px-2 py-0.5 rounded border border-red-500/20">
+                    <span className="text-[10px] font-black text-alert uppercase tracking-widest bg-alert/10 px-2 py-0.5 rounded border border-alert/20">
                       Satellite Mesh
                     </span>
                   </div>
@@ -975,13 +975,13 @@ export const DispatcherPage = () => {
 
                 <div className="space-y-2">
                   <div className="flex justify-between items-center text-[10px] font-bold">
-                    <span className="text-slate-500 uppercase tracking-widest">
+                    <span className="text-staff-muted uppercase tracking-widest">
                       Network Load
                     </span>
-                    <span className="text-white">12%</span>
+                    <span className="text-staff-foreground">12%</span>
                   </div>
-                  <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
-                    <div className="h-full bg-red-600 w-[12%]" />
+                  <div className="h-1 bg-staff-border rounded-full overflow-hidden">
+                    <div className="h-full bg-alert w-[12%]" />
                   </div>
                 </div>
               </div>
@@ -990,16 +990,16 @@ export const DispatcherPage = () => {
         </div>
 
         {selectedIncident && (
-          <div className="z-30 max-h-[52vh] w-full shrink-0 overflow-y-auto border-t border-slate-800 bg-[#1a212a] p-3 sm:p-4 lg:max-h-full lg:w-[280px] lg:border-l lg:border-t-0">
+          <div className="z-30 max-h-[52vh] w-full shrink-0 overflow-y-auto border-t border-staff-border bg-staff-surface p-3 sm:p-4 lg:max-h-full lg:w-[280px] lg:border-l lg:border-t-0">
             <div className="mx-auto flex flex-col items-stretch gap-3">
               <div className="flex-1">
                 <div className="flex items-center gap-3 mb-6">
-                  <div className="bg-red-600 w-2 h-10 rounded-full shadow-[0_0_20px_rgba(220,38,38,0.5)]"></div>
+                  <div className="bg-alert w-2 h-10 rounded-full shadow-[0_0_20px_rgba(220,38,38,0.5)]"></div>
                   <div>
-                    <h2 className="text-2xl font-black text-white italic tracking-tight uppercase">
+                    <h2 className="text-2xl font-black text-staff-foreground italic tracking-tight uppercase">
                       Emergency Profile
                     </h2>
-                    <p className="text-slate-500 text-[9px] font-bold tracking-[0.2em]">
+                    <p className="text-staff-muted text-[9px] font-bold tracking-[0.2em]">
                       Live Telemetry & Geodata
                     </p>
                   </div>
@@ -1010,31 +1010,31 @@ export const DispatcherPage = () => {
                     {
                       label: "Incident ID",
                       val: `#${String(selectedIncidentId || "N/A").slice(0, 8)}`,
-                      color: "text-white",
+                      color: "text-staff-foreground",
                     },
                     {
                       label: "Priority",
                       val: selectedIncident.triage_score || "N/A",
-                      color: "text-red-500",
+                      color: "text-alert",
                     },
                     {
                       label: "Status",
                       val: selectedIncident.status,
-                      color: "text-red-500",
+                      color: "text-alert",
                     },
                     {
                       label: "Telemetry",
                       val: Number.isFinite(Number(selectedIncident.lat)) && Number.isFinite(Number(selectedIncident.lng))
                         ? `${Number(selectedIncident.lat).toFixed(6)}, ${Number(selectedIncident.lng).toFixed(6)}`
                         : selectedIncident.location_landmark || "Location unconfirmed",
-                      color: "text-slate-400 text-xs",
+                      color: "text-staff-muted text-xs",
                     },
                   ].map((stat, i) => (
                     <div
                       key={i}
-                      className="bg-slate-800/50 p-3 rounded-2xl border border-white/5"
+                      className="bg-staff-border/50 p-3 rounded-2xl border border-staff-border"
                     >
-                      <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">
+                      <p className="text-[9px] font-black text-staff-muted uppercase tracking-widest mb-1">
                         {stat.label}
                       </p>
                       <p
@@ -1049,37 +1049,37 @@ export const DispatcherPage = () => {
                   ))}
                 </div>
                 {selectedIncident.sla_due_at && (
-                  <p className="text-xs text-red-400 mt-3 font-bold">
+                  <p className="text-xs text-alert mt-3 font-bold">
                     SLA Due:{" "}
                     {new Date(selectedIncident.sla_due_at).toLocaleTimeString()}
                   </p>
                 )}
 
                 {selectedIncident.offline_created && (
-                  <p className="mt-3 inline-flex items-center rounded-full border border-red-400/30 bg-red-500/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-red-300">
+                  <p className="mt-3 inline-flex items-center rounded-full border border-alert/30 bg-alert/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-alert/80">
                     Delayed report
                   </p>
                 )}
                 {recommendation && (
-                  <div className="mt-4 bg-slate-800/50 p-4 rounded-2xl border border-white/5">
-                    <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-2">
+                  <div className="mt-4 bg-staff-border/50 p-4 rounded-2xl border border-staff-border">
+                    <p className="text-[9px] font-black text-staff-muted uppercase tracking-widest mb-2">
                       Decision Assist
                     </p>
                     {recommendation.hospital_name ===
                     "No hospital available" ? (
-                      <p className="text-xs text-amber-400 font-bold">
+                      <p className="text-xs text-warning font-bold">
                         No hospital data on file yet. Add hospitals under system
                         settings to enable routing recommendations.
                       </p>
                     ) : (
                       <>
-                        <p className="text-sm font-bold text-white">
+                        <p className="text-sm font-bold text-staff-foreground">
                           {recommendation.hospital_name}
                         </p>
-                        <p className="text-xs text-slate-400">
+                        <p className="text-xs text-staff-muted">
                           ETA: {recommendation.eta_minutes} min
                         </p>
-                        <p className="text-xs text-slate-400">
+                        <p className="text-xs text-staff-muted">
                           Capacity confidence:{" "}
                           {(recommendation.capacity_confidence * 100).toFixed(
                             0,
@@ -1098,23 +1098,23 @@ export const DispatcherPage = () => {
                 <div className="flex items-center gap-2">
                   {dialableReporterPhone ? (
                     <button
-                      className="flex-1 bg-white text-slate-900 py-2 rounded-2xl font-black flex items-center justify-center gap-2 hover:bg-slate-200 transition-all text-sm"
+                      className="flex-1 bg-staff-foreground text-staff-page py-2 rounded-2xl font-black flex items-center justify-center gap-2 hover:opacity-90 transition-all text-sm"
                       onClick={() =>
                         window.open(`tel:${dialableReporterPhone}`)
                       }
                     >
-                      <Phone className="w-4 h-4 fill-slate-900" />
+                      <Phone className="w-4 h-4 fill-staff-page" />
                       CALL
                     </button>
                   ) : (
-                    <div className="flex-1 bg-slate-800 text-slate-400 py-2 rounded-2xl font-black flex items-center justify-center gap-2 border border-white/10 text-sm">
+                    <div className="flex-1 bg-staff-border text-staff-muted py-2 rounded-2xl font-black flex items-center justify-center gap-2 border border-staff-border text-sm">
                       <Phone className="w-4 h-4" />
                       NO PHONE
                     </div>
                   )}
 
                   <button
-                    className="px-3 py-2 bg-red-600/20 text-red-400 rounded-2xl font-black text-xs flex items-center gap-2 border border-red-500/20 hover:bg-red-600/30 transition-all"
+                    className="px-3 py-2 bg-alert/15 text-alert rounded-2xl font-black text-xs flex items-center gap-2 border border-alert/20 hover:bg-alert/30 transition-all"
                     onClick={() => setIsChatOpen(true)}
                     title="Open incident chat"
                   >
@@ -1123,7 +1123,7 @@ export const DispatcherPage = () => {
                   </button>
 
                   <button
-                    className="px-3 py-2 bg-red-600/20 text-red-400 rounded-2xl font-black text-xs flex items-center gap-2 border border-red-500/20 hover:bg-red-600/30 transition-all"
+                    className="px-3 py-2 bg-alert/15 text-alert rounded-2xl font-black text-xs flex items-center gap-2 border border-alert/20 hover:bg-alert/30 transition-all"
                     onClick={() => setIsVideoCallOpen(true)}
                     title="Start live video call for this incident"
                   >
@@ -1133,7 +1133,7 @@ export const DispatcherPage = () => {
                 </div>
 
                 {dialableReporterPhone && (
-                  <div className="text-xs text-slate-400 mt-1 text-center break-words">
+                  <div className="text-xs text-staff-muted mt-1 text-center break-words">
                     {dialableReporterPhone}
                   </div>
                 )}
@@ -1146,14 +1146,14 @@ export const DispatcherPage = () => {
                           className={cn(
                             "col-span-2 px-3 py-2 rounded-2xl border text-center",
                             hasUnitArrived
-                              ? "bg-red-500/15 border-red-500/30"
-                              : "bg-red-500/10 border-red-500/30",
+                              ? "bg-alert/15 border-alert/30"
+                              : "bg-alert/10 border-alert/30",
                           )}
                         >
                           <p
                             className={cn(
                               "text-[10px] font-black uppercase tracking-widest",
-                              hasUnitArrived ? "text-red-400" : "text-red-400",
+                              hasUnitArrived ? "text-alert" : "text-alert",
                             )}
                           >
                             {hasUnitArrived
@@ -1163,7 +1163,7 @@ export const DispatcherPage = () => {
                         </div>
                       )}
                       <button
-                        className="bg-red-600 text-white py-2 rounded-xl font-black text-[10px] hover:bg-red-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="bg-alert text-white py-2 rounded-xl font-black text-[10px] hover:bg-alert-hover transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                         onClick={() =>
                           updateStatus(selectedIncidentId, "Dispatched")
                         }
@@ -1174,7 +1174,7 @@ export const DispatcherPage = () => {
                           : "ACTIVATE & DISPATCH"}
                       </button>
                       <button
-                        className="bg-slate-800 text-white py-2 rounded-xl font-black text-[10px] hover:bg-slate-700 border border-white/5 italic disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-800"
+                        className="bg-staff-border text-staff-foreground py-2 rounded-xl font-black text-[10px] hover:bg-staff-border border border-staff-border italic disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-staff-border"
                         onClick={() =>
                           updateStatus(selectedIncidentId, "Resolved")
                         }
@@ -1190,20 +1190,20 @@ export const DispatcherPage = () => {
                     </>
                   )}
                   {selectedIncident.status === "Resolved" && (
-                    <div className="col-span-2 bg-slate-800/50 p-3 rounded-2xl border border-white/5 text-center">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                    <div className="col-span-2 bg-staff-border/50 p-3 rounded-2xl border border-staff-border text-center">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-staff-muted">
                         Incident Closed
                       </p>
                     </div>
                   )}
                 </div>
 
-                <div className="bg-slate-800/40 p-3 rounded-2xl border border-white/5 max-h-28 overflow-y-auto">
-                  <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-2">
+                <div className="bg-staff-border/40 p-3 rounded-2xl border border-staff-border max-h-28 overflow-y-auto">
+                  <p className="text-[9px] font-black text-staff-muted uppercase tracking-widest mb-2">
                     Incident Timeline
                   </p>
                   {timeline.length === 0 ? (
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-staff-muted">
                       No timeline events yet.
                     </p>
                   ) : (
@@ -1219,10 +1219,10 @@ export const DispatcherPage = () => {
                           }
                           className="mb-2"
                         >
-                          <p className="text-[10px] text-white font-bold">
+                          <p className="text-[10px] text-staff-foreground font-bold">
                             {evt.event_type}
                           </p>
-                          <p className="text-[9px] text-slate-500">
+                          <p className="text-[9px] text-staff-muted">
                             {new Date(evt.created_at).toLocaleTimeString()}
                           </p>
                         </div>

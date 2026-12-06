@@ -7,6 +7,7 @@ import {
   Home,
   Moon,
   Shield,
+  ShieldAlert,
   Sun,
   Volume2,
   VolumeX,
@@ -17,12 +18,12 @@ import { useUiStore, type ConnectionState } from "../app/uiStore";
 import { Button } from "./ui";
 
 const connectionTones: Record<ConnectionState, string> = {
-  sending: "bg-amber-50 text-amber-950",
-  queued: "bg-amber-50 text-amber-950",
-  sent: "bg-green-50 text-green-950",
-  offline: "bg-amber-50 text-amber-950",
-  reconnecting: "bg-amber-50 text-amber-950",
-  online: "bg-slate-50 text-slate-700",
+  sending: "bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]",
+  queued: "bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]",
+  sent: "bg-[var(--color-ok-bg)] text-[var(--color-ok-text)]",
+  offline: "bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]",
+  reconnecting: "bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]",
+  online: "bg-surface text-foreground",
 };
 
 export function ConnectionBanner({ staff = false }: { staff?: boolean }) {
@@ -77,7 +78,7 @@ export function RestrictionBanner({
   return (
     <aside
       role="alert"
-      className="grid gap-2 border-b border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex sm:items-center sm:justify-between"
+      className="grid gap-2 border-b border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-4 py-3 text-sm text-[var(--color-warning-text)] sm:flex sm:items-center sm:justify-between"
     >
       <div>
         <p className="font-bold">{t("restriction.title")}</p>
@@ -114,7 +115,7 @@ export function OfficialNumbers({
           <a
             key={number.label}
             href={`tel:${number.phone}`}
-            className="inline-flex min-h-12 flex-col items-center justify-center rounded-lg border border-border bg-white px-1 text-center text-[11px] font-semibold leading-4 text-foreground sm:flex-row sm:justify-between sm:px-3 sm:text-sm"
+            className="inline-flex min-h-12 flex-col items-center justify-center rounded-lg border border-border bg-page px-1 text-center text-[11px] font-semibold leading-4 text-foreground sm:flex-row sm:justify-between sm:px-3 sm:text-sm"
           >
             <span>{number.label}</span>
             <span className="font-mono">{number.phone}</span>
@@ -125,14 +126,77 @@ export function OfficialNumbers({
   );
 }
 
-export function PublicShell({
+export function CitizenPageShell({
+  children,
+  title,
+}: {
+  children: ReactNode;
+  title?: string;
+}) {
+  const { t } = useTranslation();
+  const darkMode = useUiStore((s) => s.darkMode);
+  const toggleDarkMode = useUiStore((s) => s.toggleDarkMode);
+  return (
+    <div data-theme={darkMode ? "dark" : undefined} className="min-h-screen bg-page text-foreground">
+      <a className="skip-link" href="#citizen-content">{t("app.skipToContent")}</a>
+      <header className="border-b border-border bg-page">
+        <div className="mx-auto flex min-h-[72px] max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+          <Link to="/" className="inline-flex min-h-12 items-center gap-3">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-alert text-white">
+              <Shield aria-hidden="true" size={20} />
+            </span>
+            <span>
+              <span className="block text-lg font-bold leading-tight">{t("app.name")}</span>
+              {title && <span className="block text-xs text-muted">{title}</span>}
+            </span>
+          </Link>
+          <nav aria-label={t("app.menu")} className="flex items-center gap-2">
+            <Link
+              to="/"
+              className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-alert px-4 text-sm font-bold text-white hover:bg-alert-hover"
+            >
+              <ShieldAlert aria-hidden="true" size={16} />
+              <span>Emergency alert</span>
+            </Link>
+            <Link to="/my-alerts" className="inline-flex min-h-12 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-accent hover:bg-surface">
+              <Bell aria-hidden="true" size={16} />
+              <span className="hidden sm:inline">My alerts</span>
+            </Link>
+            <Link to="/first-aid" className="inline-flex min-h-12 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-accent hover:bg-surface">
+              <Shield aria-hidden="true" size={16} />
+              <span className="hidden sm:inline">{t("app.firstAid")}</span>
+            </Link>
+            <button
+              onClick={toggleDarkMode}
+              aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+              className="grid h-9 w-9 place-items-center rounded-lg border border-border text-muted hover:bg-surface"
+            >
+              {darkMode ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+            <Link to="/login" className="inline-flex min-h-12 items-center rounded-lg border border-border px-3 text-sm font-semibold hover:bg-surface">
+              {t("app.signIn")}
+            </Link>
+          </nav>
+        </div>
+      </header>
+      <main id="citizen-content" className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        {children}
+      </main>
+    </div>
+  );
+}
+
+export function PublicShell(
+{
   children,
   numbers = [],
   showEmergencyFooter = true,
+  showHeader = true,
 }: {
   children: ReactNode;
   numbers?: OfficialNumber[];
   showEmergencyFooter?: boolean;
+  showHeader?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -140,7 +204,7 @@ export function PublicShell({
       <a className="skip-link" href="#main-content">
         {t("app.skipToContent")}
       </a>
-      <header className="flex min-h-16 items-center justify-between gap-3 border-b border-border px-4 sm:px-6">
+      {showHeader && <header className="flex min-h-16 items-center justify-between gap-3 border-b border-border px-4 sm:px-6">
         <Link to="/" className="inline-flex min-h-12 items-center gap-2 font-bold">
           <span className="grid h-9 w-9 place-items-center rounded-lg bg-alert text-lg text-white">
             *
@@ -163,21 +227,14 @@ export function PublicShell({
             <span className="hidden sm:inline">{t("app.firstAid")}</span>
           </Link>
           <Link
-            to="/first-aid"
-            className="inline-flex min-h-12 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-accent hover:bg-surface"
-          >
-            <HelpCircle aria-hidden="true" size={16} />
-            <span className="hidden sm:inline">{t("app.help")}</span>
-          </Link>
-          <Link
             to="/login"
             className="inline-flex min-h-12 items-center rounded-lg border border-border px-3 text-sm font-semibold hover:bg-surface"
           >
             {t("app.signIn")}
           </Link>
         </nav>
-      </header>
-      <ConnectionBanner />
+      </header>}
+      {showHeader && <ConnectionBanner />}
       <main id="main-content" className="flex-1">
         {children}
       </main>
@@ -212,11 +269,38 @@ export function AccountShell({ children }: { children: ReactNode }) {
       </div>
       <nav
         aria-label={t("app.menu")}
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-border bg-white sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-border bg-page sm:hidden"
       >
         <ShellNavLink to="/" icon={<Home size={18} />} label={t("navigation.home")} />
         <ShellNavLink to="/alerts" icon={<Activity size={18} />} label={t("navigation.alerts")} />
         <ShellNavLink to="/profile" icon={<Bell size={18} />} label={t("navigation.profile")} />
+      </nav>
+    </PublicShell>
+  );
+}
+
+export function CitizenShell({
+  children,
+  title,
+  icon: Icon,
+}: {
+  children: ReactNode;
+  title: string;
+  icon: typeof Bell;
+}) {
+  return (
+    <PublicShell showEmergencyFooter={false}>
+      <div className="mx-auto min-h-[calc(100dvh-64px)] w-full max-w-5xl px-4 py-6 pb-20 sm:px-6 md:pb-8">
+        <header className="mb-5 flex items-center gap-3">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--color-icon-accent-bg)] text-accent"><Icon size={20} /></span>
+          <div><p className="text-xs text-muted">QuickReach account</p><h1 className="text-xl font-bold text-foreground">{title}</h1></div>
+        </header>
+        {children}
+      </div>
+      <nav aria-label="Citizen account navigation" className="fixed inset-x-0 bottom-0 z-40 grid h-14 grid-cols-3 border-t border-border bg-page text-xs text-foreground md:hidden">
+        <Link className="grid place-items-center text-accent" to="/">⌂<span>Home</span></Link>
+        <Link className="grid place-items-center" to="/my-alerts"><Bell size={16} /><span>My alerts</span></Link>
+        <Link className="grid place-items-center" to="/profile"><HelpCircle size={16} /><span>Profile</span></Link>
       </nav>
     </PublicShell>
   );
@@ -338,7 +422,7 @@ function ShellNavLink({
   return (
     <Link
       to={to}
-      className="inline-flex min-h-12 min-w-fit items-center gap-2 rounded-lg px-3 text-sm font-semibold text-inherit hover:bg-slate-100/10 focus-visible:outline-offset-[-3px]"
+      className="inline-flex min-h-12 min-w-fit items-center gap-2 rounded-lg px-3 text-sm font-semibold text-inherit hover:bg-surface/10 focus-visible:outline-offset-[-3px]"
     >
       {icon}
       <span>{label}</span>

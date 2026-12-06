@@ -1,5 +1,5 @@
 const express = require("express");
-const { Agency, Facility, AuditLog } = require("../../models");
+const { Agency, Facility, AuditLog, Incident, User } = require("../../models");
 const { authMiddleware } = require("../../lib/auth");
 const { requireRoles } = require("../../middleware/roles");
 const { normalizeRole } = require("../../utils/normalize");
@@ -160,6 +160,26 @@ router.patch("/:agencyId", authMiddleware, requireRoles("super_admin"), async (r
   } catch (err) {
     return res.status(400).json({ error: err.message || "Unable to update agency" });
   }
+});
+
+router.delete("/:agencyId", authMiddleware, requireRoles("super_admin"), async (req, res) => {
+  const reason = String(req.body?.reason || "").trim();
+  if (!reason) return res.status(400).json({ error: "An audit reason is required to delete an agency" });
+  const agency = await Agency.findById(req.params.agencyId);
+  if (!agency) return res.status(404).json({ error: "Agency not found" });
+  const [facilityCount, incidentCount, staffCount] = await Promise.all([
+    Facility.countDocuments({ agency_id: agency._id }),
+    Incident.countDocuments({ agency_id: agency._id }),
+    User.countDocuments({ agency_id: agency._id }),
+  ]);
+  // Agencies referenced by incident history cannot be safely removed. Keep the
+  // history intact and require the admin to resolve references first.
+  if (facilityCount || staffCount || incidentCount) {
+    return res.status(409).json({ error: "Agency has linked facilities, incidents, or staff", links: { facilities: facilityCount, incidents: incidentCount, staff: staffCount } });
+  }
+  await Agency.deleteOne({ _id: agency._id });
+  await audit(req.user, "agency.deleted", "Agency", agency._id, agency.toObject(), { reason });
+  return res.json({ deleted: true, agency_id: String(agency._id) });
 });
 
 module.exports = router;

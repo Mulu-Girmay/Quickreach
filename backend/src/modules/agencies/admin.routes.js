@@ -57,6 +57,37 @@ router.patch("/dispatchers/:userId/status", authMiddleware, requireRoles("super_
   return res.json({ user: { _id: user._id, status: user.status, is_active: user.is_active } });
 });
 
+router.patch("/dispatchers/:userId", authMiddleware, requireRoles("super_admin"), async (req, res) => {
+  const user = await User.findById(req.params.userId);
+  if (!user || user.role !== "dispatcher") return res.status(404).json({ error: "Dispatcher account not found" });
+  const reason = String(req.body?.reason || "").trim();
+  if (!reason) return res.status(400).json({ error: "An audit reason is required" });
+  const before = { name: user.name, agency_id: user.agency_id };
+  const name = req.body?.name === undefined ? user.name : String(req.body.name).trim();
+  const agencyId = req.body?.agency_id === undefined ? user.agency_id : req.body.agency_id;
+  if (!name) return res.status(400).json({ error: "A name is required" });
+  const agency = await Agency.findById(agencyId);
+  if (!agency) return res.status(400).json({ error: "A valid agency is required" });
+  user.name = name;
+  user.agency_id = agency._id;
+  await user.save();
+  await AuditLog.create({ actor_id: req.user._id, action: "dispatcher.updated", target_type: "User", target_id: String(user._id), before, after: { name: user.name, agency_id: user.agency_id, reason } });
+  return res.json({ user: { _id: user._id, name: user.name, email: user.email, role: user.role, agency_id: user.agency_id, status: user.status } });
+});
+
+router.delete("/dispatchers/:userId", authMiddleware, requireRoles("super_admin"), async (req, res) => {
+  const reason = String(req.body?.reason || "").trim();
+  if (!reason) return res.status(400).json({ error: "An audit reason is required" });
+  const user = await User.findById(req.params.userId);
+  if (!user || user.role !== "dispatcher") return res.status(404).json({ error: "Dispatcher account not found" });
+  const { Incident } = require("../../models");
+  const references = await Incident.countDocuments({ $or: [{ acknowledged_by: user._id }, { assigned_volunteer_id: user._id }] });
+  if (references) return res.status(409).json({ error: "This dispatcher is referenced by incident history and cannot be deleted" });
+  await AuditLog.create({ actor_id: req.user._id, action: "dispatcher.deleted", target_type: "User", target_id: String(user._id), before: { name: user.name, email: user.email, agency_id: user.agency_id }, after: { deleted: true, reason } });
+  await user.deleteOne();
+  return res.json({ deleted: true, user_id: String(user._id) });
+});
+
 router.get("/settings", authMiddleware, requireRoles("super_admin"), async (_req, res) => {
   return res.json({ settings: await getSettings() });
 });
