@@ -1,5 +1,5 @@
 const allowedOrigins = new Set([
-  "https://quickreach-1.onrender.com",
+  "https://quickreach-6mpk.onrender.com",
   "http://localhost:5173",
   "http://localhost:3000",
   "https://quickreach-tawny.vercel.app",
