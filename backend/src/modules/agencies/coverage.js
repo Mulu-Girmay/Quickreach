@@ -66,6 +66,12 @@ const routeToAgency = async (type, lat, lng, { exclude = [] } = {}) => {
   const allowedTypes = agencyTypeForIncident(type);
   if (!allowedTypes.length) return null;
   const excluded = new Set(exclude.filter(Boolean).map(String));
+  const hasLocation = lat !== null && lng !== null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng));
+  if (!hasLocation) {
+    const callTaker = agencies.find((agency) => !excluded.has(String(agency._id)) && agency.is_call_taker);
+    if (callTaker) return callTaker;
+    return agencies.find((agency) => !excluded.has(String(agency._id)) && allowedTypes.includes(agency.type)) || null;
+  }
   const covering = agencies.filter((agency) =>
     !excluded.has(String(agency._id)) && allowedTypes.includes(agency.type) && agencyCoversPoint(agency, lat, lng),
   );

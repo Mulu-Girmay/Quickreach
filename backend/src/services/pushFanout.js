@@ -55,6 +55,8 @@ const emitPushToEmergencyTeam = async (
 
   const hasIncidentLocation =
     incidentLocation &&
+    incidentLocation.lat != null &&
+    incidentLocation.lng != null &&
     Number.isFinite(Number(incidentLocation.lat)) &&
     Number.isFinite(Number(incidentLocation.lng));
 
@@ -67,13 +69,13 @@ const emitPushToEmergencyTeam = async (
         : !recipient.agency_id;
     }
 
+    if (!hasIncidentLocation) return false;
     if (isPoliceIncident || !recipient.email_verified ||
         recipient.approval_status !== "approved" || !recipient.is_online ||
-        !recipient.approved_skills?.includes(requiredSkill)) return false;
+        !recipient.approved_skills?.includes(requiredSkill) ||
+        !incident?.agency_id || String(recipient.agency_id || "") !== String(incident.agency_id)) return false;
     if (declined.has(String(recipient._id))) return false;
     if (incident?.requires_verification) return false;
-
-    if (!hasIncidentLocation) return true; // no incident location given: don't filter
 
     if (recipient.lat == null || recipient.lng == null) return false;
 
@@ -121,9 +123,30 @@ const emitPushToEmergencyTeam = async (
   await Promise.allSettled(jobs);
 };
 
+const emitPushToDispatchers = async (agencyId, payload) => {
+  const query = {
+    role: { $in: ["dispatcher", "super_admin"] },
+    "push_subscriptions.0": { $exists: true },
+  };
+  if (agencyId) query.$or = [{ role: "super_admin" }, { role: "dispatcher", agency_id: agencyId }];
+  const recipients = await Volunteer.find(query).select("push_subscriptions").lean();
+  const jobs = recipients.flatMap((recipient) => (recipient.push_subscriptions || []).map(async (subscription) => {
+    try {
+      await sendPushNotification(subscription, payload);
+    } catch (error) {
+      const statusCode = error?.statusCode || error?.status;
+      if (statusCode === 410 || statusCode === 404) {
+        await Volunteer.updateOne({ _id: recipient._id }, { $pull: { push_subscriptions: { endpoint: subscription.endpoint } } });
+      }
+    }
+  }));
+  await Promise.allSettled(jobs);
+};
+
 module.exports = {
   EMERGENCY_TEAM_ROLES,
   DEFAULT_NOTIFY_RADIUS_KM,
   normalizePushSubscription,
   emitPushToEmergencyTeam,
+  emitPushToDispatchers,
 };

@@ -1,6 +1,8 @@
 const { Hospital, Facility, Agency } = require("../models");
 const { haversineKm } = require("../utils/geo");
+const { getCapacityFreshness } = require("../utils/capacityFreshness");
 const findNearestHospital = async (lat, lng) => {
+  if (lat == null || lng == null) return null;
   const incidentLat = Number(lat);
   const incidentLng = Number(lng);
 
@@ -81,11 +83,7 @@ const buildIncidentRecommendation = async (incident) => {
     contact: nearestHospital.contact || null,
     hospital_id: nearestHospital._id || nearestHospital.id || null,
     facility_id: nearestHospital._id || nearestHospital.id || null,
-    capacity_updated_at: nearestHospital.capacity_updated_at || nearestHospital.beds_updated_at || null,
-    capacity_stale: Boolean(
-      (nearestHospital.capacity_updated_at || nearestHospital.beds_updated_at) &&
-      Date.now() - new Date(nearestHospital.capacity_updated_at || nearestHospital.beds_updated_at).getTime() > 12 * 60 * 60 * 1000,
-    ),
+    ...getCapacityFreshness(nearestHospital.capacity_updated_at || nearestHospital.beds_updated_at),
   };
 };
 

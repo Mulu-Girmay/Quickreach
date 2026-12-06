@@ -39,5 +39,6 @@ module.exports = {
     fire: "",
     police: "",
   },
+  sms_fallback_number: "",
   call_taker_agency_id: null,
 };

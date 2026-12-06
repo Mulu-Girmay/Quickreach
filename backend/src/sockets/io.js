@@ -140,6 +140,8 @@ const configureRedisAdapter = async () => {
 // also to the specific incident's room (so the citizen who owns it gets the
 // update too — same access-token trust model as the REST endpoints).
 const eligibleVolunteerRooms = async (incident) => {
+  if (!incident?.agency_id) return [];
+  if (incident.lat == null || incident.lng == null || !Number.isFinite(Number(incident.lat)) || !Number.isFinite(Number(incident.lng))) return [];
   const type = String(incident?.type || "").toLowerCase();
   const requiredSkill = ["fire", "fire & rescue"].includes(type) ? "fire_safety" : "health";
   if (["police", "crime", "threat", "crime or threat"].includes(type) || incident?.requires_verification) return [];
@@ -149,7 +151,8 @@ const eligibleVolunteerRooms = async (incident) => {
     email_verified: true,
     approval_status: "approved",
     is_online: true,
-    skills: requiredSkill,
+    approved_skills: requiredSkill,
+    agency_id: incident.agency_id,
   }).select("_id lat lng").lean();
   return volunteers
     .filter((volunteer) => {

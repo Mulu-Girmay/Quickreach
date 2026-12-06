@@ -202,19 +202,17 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
   }
 
   let lat, lng;
-  if (data.lat && data.lng) {
+  if (data.lat !== null && data.lng !== null && Number.isFinite(Number(data.lat)) && Number.isFinite(Number(data.lng))) {
     lat = data.lat;
     lng = data.lng;
   } else {
-    const coords = {
+    const areaCoordinates = {
       Bole: { lat: 8.9894, lng: 38.7884 },
       Piassa: { lat: 9.0356, lng: 38.7512 },
       Arada: { lat: 9.03, lng: 38.75 },
-      Detected: { lat: 9.0197, lng: 38.7469 },
-    };
-    const location = coords[data.locationName] || coords["Detected"];
-    lat = location.lat;
-    lng = location.lng;
+    }[data.locationName];
+    lat = areaCoordinates?.lat ?? null;
+    lng = areaCoordinates?.lng ?? null;
   }
 
   if (clientRequestId) {
@@ -224,7 +222,7 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
     const since = new Date(Date.now() - duplicateWindowMs);
     const latRange = duplicateRadiusKm / 111.32;
     const lngRange = duplicateRadiusKm / (111.32 * Math.max(0.1, Math.cos((Number(lat) * Math.PI) / 180)));
-    const nearby = await Incident.find({
+    const nearby = lat == null || lng == null ? [] : await Incident.find({
       type: data.type,
       is_canary: { $ne: true },
       status: { $in: ["Pending", "Acknowledged", "Dispatched", "En route", "On scene"] },
@@ -259,7 +257,7 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
   let agency = null;
 
   try {
-    agency = await routeToAgency(data.type, Number(lat), Number(lng));
+    agency = await routeToAgency(data.type, lat, lng);
   } catch (err) {
     console.error("[ROUTING] Agency lookup failed:", err.message);
   }
@@ -322,7 +320,8 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
     hospital_id: hospitalId,
     facility_id: facilityId,
     agency_id: agency?._id || null,
-    location_source: data.location_source || source || "unknown",
+    location_source: data.location_source || (data.locationName ? "ussd_area" : source || "unconfirmed"),
+    location_landmark: String(data.location_landmark || data.locationName || "").slice(0, 240),
     location_accuracy: Number.isFinite(Number(data.location_accuracy)) ? Number(data.location_accuracy) : null,
     offline_created: Boolean(data.offline_created),
     client_created_at: data.client_created_at

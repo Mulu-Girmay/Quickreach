@@ -3,8 +3,9 @@ const { Agency, Facility } = require("../modules/agencies/models");
 
 const IncidentSchema = new mongoose.Schema({
   type: { type: String, required: true },
-  lat: { type: Number, required: true },
-  lng: { type: Number, required: true },
+  lat: { type: Number, default: null },
+  lng: { type: Number, default: null },
+  location_landmark: { type: String, default: "" },
   status: {
     type: String,
     enum: ["Pending", "Acknowledged", "Dispatched", "En route", "On scene", "Resolved", "Cancelled", "False alarm"],
@@ -147,8 +148,8 @@ const HospitalSchema = new mongoose.Schema({
   name: { type: String, required: true },
   lat: Number,
   lng: Number,
-  capacity: Number,
-  available_beds: Number,
+  capacity: { type: Number, min: 0 },
+  available_beds: { type: Number, min: 0 },
   contact: String,
   beds_updated_at: { type: Date, default: null },
   created_at: { type: Date, default: Date.now },
@@ -198,6 +199,19 @@ const AbuseIdentitySchema = new mongoose.Schema({
   reviewed_by: { type: mongoose.Schema.Types.ObjectId, ref: "Volunteer", default: null },
 }, { timestamps: true });
 
+const VolunteerHelpRequestSchema = new mongoose.Schema({
+  volunteer_id: { type: mongoose.Schema.Types.ObjectId, ref: "Volunteer", required: true, index: true },
+  agency_id: { type: mongoose.Schema.Types.ObjectId, ref: "Agency", default: null, index: true },
+  volunteer_name: { type: String, required: true },
+  lat: { type: Number, required: true },
+  lng: { type: Number, required: true },
+  message: { type: String, default: "Volunteer requested assistance" },
+  status: { type: String, enum: ["open", "acknowledged", "resolved"], default: "open", index: true },
+  acknowledged_by: { type: mongoose.Schema.Types.ObjectId, ref: "Volunteer", default: null },
+  acknowledged_at: { type: Date, default: null },
+  resolved_at: { type: Date, default: null },
+}, { timestamps: true });
+
 const MessageSchema = new mongoose.Schema({
   incident_id: {
     type: mongoose.Schema.Types.ObjectId,
@@ -218,6 +232,7 @@ const IncidentEvent = mongoose.models.IncidentEvent || mongoose.model("IncidentE
 const AuditLog = mongoose.models.AuditLog || mongoose.model("AuditLog", AuditLogSchema);
 const Settings = mongoose.models.Settings || mongoose.model("Settings", SettingsSchema);
 const AbuseIdentity = mongoose.models.AbuseIdentity || mongoose.model("AbuseIdentity", AbuseIdentitySchema);
+const VolunteerHelpRequest = mongoose.models.VolunteerHelpRequest || mongoose.model("VolunteerHelpRequest", VolunteerHelpRequestSchema);
 
 module.exports = {
   Incident,
@@ -231,4 +246,5 @@ module.exports = {
   AuditLog,
   Settings,
   AbuseIdentity,
+  VolunteerHelpRequest,
 };

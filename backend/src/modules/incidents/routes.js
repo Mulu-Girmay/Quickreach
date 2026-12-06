@@ -46,12 +46,15 @@ router.post("/public", incidentCreationLimiter, async (req, res) => {
       location_source,
       location_accuracy,
       triage_answers,
+      location_landmark,
     } = req.body;
     if (!type || typeof type !== "string") {
       return res.status(400).json({ error: "Incident type is required" });
     }
-    if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) {
-      return res.status(400).json({ error: "A valid lat and lng are required" });
+    const hasLat = lat !== undefined && lat !== null && lat !== "";
+    const hasLng = lng !== undefined && lng !== null && lng !== "";
+    if (hasLat !== hasLng || (hasLat && (!Number.isFinite(Number(lat)) || Number(lat) < -90 || Number(lat) > 90 || !Number.isFinite(Number(lng)) || Number(lng) < -180 || Number(lng) > 180))) {
+      return res.status(400).json({ error: "Provide both valid coordinates, or leave both empty" });
     }
     if (!reporter_phone || typeof reporter_phone !== "string") {
       return res.status(400).json({ error: "reporter_phone is required" });
@@ -59,7 +62,7 @@ router.post("/public", incidentCreationLimiter, async (req, res) => {
 
     if (mongoose.connection.readyState !== 1) {
       try {
-        const queuedId = await enqueueIncidentIntake({ type, lat: Number(lat), lng: Number(lng), reporter_phone, description, source: source || "web", offline_created, client_created_at, location_source, location_accuracy, triage_answers, device_id: req.headers["x-device-id"] || req.body.device_id, ip: req.ip, client_request_id: requestId });
+        const queuedId = await enqueueIncidentIntake({ type, lat: hasLat ? Number(lat) : null, lng: hasLng ? Number(lng) : null, reporter_phone, description, location_landmark, source: source || "web", offline_created, client_created_at, location_source: location_source || (hasLat ? "gps" : "unconfirmed"), location_accuracy, triage_answers, device_id: req.headers["x-device-id"] || req.body.device_id, ip: req.ip, client_request_id: requestId });
         return res.status(202).json({ queued: true, client_request_id: queuedId, message: "Your request is safely queued and will be processed when the service reconnects." });
       } catch {
         return res.status(503).json({ error: "Incident service is temporarily unavailable. Please retry shortly.", retryable: true });
@@ -85,13 +88,14 @@ router.post("/public", incidentCreationLimiter, async (req, res) => {
     const result = await triggerEmergency(
       {
         type,
-        lat,
-        lng,
+        lat: hasLat ? Number(lat) : null,
+        lng: hasLng ? Number(lng) : null,
         description,
+        location_landmark,
         offline_created,
         client_created_at,
         client_request_id: requestId,
-        location_source,
+        location_source: location_source || (hasLat ? "gps" : "unconfirmed"),
         location_accuracy,
         triage_answers,
         abuse_policy: abusePolicy,
@@ -198,15 +202,17 @@ router.get(
         if (!req.user.email_verified || req.user.approval_status !== "approved" || !req.user.is_online) {
           return res.json({ incidents: [] });
         }
+        if (!req.user.agency_id) return res.json({ incidents: [] });
         const matchingTypes = [];
-        if (req.user.skills?.includes("health")) matchingTypes.push("Medical", "Accident", "Disaster", "Unsure");
-        if (req.user.skills?.includes("fire_safety")) matchingTypes.push("Fire");
+        const approvedSkills = req.user.approved_skills || [];
+        if (approvedSkills.includes("health")) matchingTypes.push("Medical", "Accident", "Disaster", "Unsure");
+        if (approvedSkills.includes("fire_safety")) matchingTypes.push("Fire");
         if (!matchingTypes.length) return res.json({ incidents: [] });
         query = {
           is_canary: { $ne: true },
           $or: [
-            { assigned_volunteer_id: req.user._id },
-            { status: { $in: ["Pending", "Acknowledged"] }, type: { $in: matchingTypes }, agency_id: { $ne: null }, requires_verification: { $ne: true }, responder_declined_ids: { $ne: req.user._id } },
+          { assigned_volunteer_id: req.user._id },
+            { status: { $in: ["Pending", "Acknowledged"] }, type: { $in: matchingTypes }, agency_id: req.user.agency_id, requires_verification: { $ne: true }, responder_declined_ids: { $ne: req.user._id } },
           ],
         };
       }
@@ -215,6 +221,7 @@ router.get(
       if (role === "volunteer") {
         incidents = incidents.filter((incident) => {
           if (String(incident.assigned_volunteer_id || "") === String(req.user._id)) return true;
+          if (incident.lat == null || incident.lng == null) return false;
           if (req.user.lat == null || req.user.lng == null) return false;
           return haversineKm(Number(req.user.lat), Number(req.user.lng), incident.lat, incident.lng) <= Number(incident.volunteer_radius_km || 5);
         });
@@ -270,7 +277,7 @@ router.get("/:id/responder", requireIncidentAccess, async (req, res) => {
   const volunteer = await Volunteer.findById(incident.assigned_volunteer_id).select("lat lng last_active").lean();
   const lat = volunteer?.lat ?? incident.responder_lat;
   const lng = volunteer?.lng ?? incident.responder_lng;
-  const distanceKm = Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))
+  const distanceKm = incident.lat != null && incident.lng != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))
     ? haversineKm(incident.lat, incident.lng, Number(lat), Number(lng))
     : null;
   return res.json({
@@ -364,7 +371,7 @@ router.post("/:id/location", requireIncidentAccess, async (req, res) => {
   if (!req.headers["x-incident-token"] && normalizeRole(req.user?.role) !== "citizen") return res.status(403).json({ error: "Only the incident reporter can refine its location" });
   const lat = Number(req.body?.lat); const lng = Number(req.body?.lng); const accuracy = Number(req.body?.location_accuracy);
   if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) return res.status(400).json({ error: "Valid lat and lng are required" });
-  const incident = await Incident.findByIdAndUpdate(req.params.id, { $set: { lat, lng, location_source: req.body.location_source || "refined", location_accuracy: Number.isFinite(accuracy) ? accuracy : null, updated_at: new Date() } }, { new: true });
+  const incident = await Incident.findByIdAndUpdate(req.params.id, { $set: { lat, lng, location_landmark: "", location_source: req.body.location_source || "refined", location_accuracy: Number.isFinite(accuracy) ? accuracy : null, updated_at: new Date() } }, { new: true });
   await IncidentEvent.create({ incident_id: incident._id, type: "incident.location_refined", actor_role: "citizen", data: { lat, lng, location_source: incident.location_source, location_accuracy: incident.location_accuracy } });
   emitIncidentEvent("incident-updated", incident, { incidentId: incident._id });
   return res.json({ incident });
@@ -397,6 +404,10 @@ router.patch("/:id/progress", authMiddleware, requireRoles("volunteer"), async (
   if (progress !== "accepted" && !progressTransitions[progress]?.includes(incident.status)) {
     return res.status(409).json({ error: `Progress ${progress} cannot follow ${incident.status}` });
   }
+  const safetyChecklist = req.body?.safety_checklist;
+  if (progress === "en_route" && ["ppe", "scene_safe", "communication"].some((key) => safetyChecklist?.[key] !== true)) {
+    return res.status(400).json({ error: "Complete the three-point safety checklist before going en route" });
+  }
   incident.volunteer_progress = progress;
   if (progress === "en_route") { incident.status = "En route"; incident.en_route_at = new Date(); }
   if (progress === "on_scene") incident.status = "On scene";
@@ -406,7 +417,16 @@ router.patch("/:id/progress", authMiddleware, requireRoles("volunteer"), async (
   if (progress === "on_scene" && incident.reporter_phone) {
     await sendIncidentSms(String(incident._id), "arrived", { reporter_phone: incident.reporter_phone, message: messages.renderMessage("sms.incident.arrived", { type: incident.type }) });
   }
-  await IncidentEvent.create({ incident_id: incident._id, type: `volunteer.${progress}`, actor_id: req.user._id, actor_role: "volunteer" });
+  if (progress === "done" && incident.reporter_phone) {
+    await sendIncidentSms(String(incident._id), "resolved", { reporter_phone: incident.reporter_phone, message: messages.renderMessage("sms.incident.resolved", { type: incident.type }) });
+  }
+  await IncidentEvent.create({
+    incident_id: incident._id,
+    type: `volunteer.${progress}`,
+    actor_id: req.user._id,
+    actor_role: "volunteer",
+    data: progress === "en_route" ? { safety_checklist: safetyChecklist } : {},
+  });
   emitIncidentEvent("incident-updated", incident, { incidentId: incident._id });
   return res.json({ incident });
 });
@@ -519,8 +539,11 @@ router.post(
       }
       if (role === "volunteer") {
         const requiredSkill = ["fire", "fire & rescue"].includes(incidentType) ? "fire_safety" : "health";
-        if (!volunteer.skills?.includes(requiredSkill)) {
+        if (!volunteer.approved_skills?.includes(requiredSkill)) {
           return res.status(403).json({ error: "Your approved skills do not match this incident" });
+        }
+        if (!volunteer.agency_id || String(volunteer.agency_id) !== String(targetIncident.agency_id || "")) {
+          return res.status(403).json({ error: "This incident is outside your approved agency" });
         }
       }
 

@@ -2,13 +2,17 @@ const express = require("express");
 const { Hospital } = require("../models");
 const { authMiddleware } = require("../lib/auth");
 const { requireRoles } = require("../middleware/roles");
+const { getCapacityFreshness } = require("../utils/capacityFreshness");
 
 const router = express.Router();
 
 router.get("/", async (req, res) => {
   try {
-    const hospitals = await Hospital.find();
-    res.json({ hospitals });
+    const hospitals = await Hospital.find().lean();
+    res.json({ hospitals: hospitals.map((hospital) => ({
+      ...hospital,
+      ...getCapacityFreshness(hospital.beds_updated_at),
+    })) });
   } catch (err) {
     console.error("Fetch hospitals error:", err);
     res.status(500).json({ error: "Failed to fetch hospitals" });
@@ -36,10 +40,11 @@ router.post(
         capacity: capacity !== undefined ? Number(capacity) : undefined,
         available_beds:
           available_beds !== undefined ? Number(available_beds) : undefined,
+        beds_updated_at: available_beds !== undefined ? new Date() : null,
         contact,
       });
 
-      res.status(201).json({ hospital });
+      res.status(201).json({ hospital: { ...hospital.toObject(), ...getCapacityFreshness(hospital.beds_updated_at) } });
     } catch (err) {
       console.error("Create hospital error:", err);
       res.status(500).json({ error: "Failed to create hospital" });
@@ -73,7 +78,7 @@ router.patch(
         return res.status(404).json({ error: "Hospital not found" });
       }
 
-      res.json({ hospital });
+      res.json({ hospital: { ...hospital.toObject(), ...getCapacityFreshness(hospital.beds_updated_at) } });
     } catch (err) {
       console.error("Update hospital error:", err);
       res.status(500).json({ error: "Failed to update hospital" });

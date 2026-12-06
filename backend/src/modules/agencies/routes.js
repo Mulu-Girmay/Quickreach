@@ -3,6 +3,7 @@ const { Agency, Facility, AuditLog } = require("../../models");
 const { authMiddleware } = require("../../lib/auth");
 const { requireRoles } = require("../../middleware/roles");
 const { normalizeRole } = require("../../utils/normalize");
+const { getCapacityFreshness } = require("../../utils/capacityFreshness");
 
 const router = express.Router();
 const canManageAgency = (req, res, agencyId) => {
@@ -50,7 +51,10 @@ router.post("/", authMiddleware, requireRoles("super_admin"), async (req, res) =
 router.get("/:agencyId/facilities", authMiddleware, requireRoles("dispatcher", "super_admin"), async (req, res) => {
   if (!canManageAgency(req, res, req.params.agencyId)) return;
   const facilities = await Facility.find({ agency_id: req.params.agencyId }).sort({ name: 1 }).lean();
-  return res.json({ facilities });
+  return res.json({ facilities: facilities.map((facility) => ({
+    ...facility,
+    ...getCapacityFreshness(facility.capacity_updated_at),
+  })) });
 });
 
 router.post("/:agencyId/facilities", authMiddleware, requireRoles("dispatcher", "super_admin"), async (req, res) => {
@@ -60,15 +64,27 @@ router.post("/:agencyId/facilities", authMiddleware, requireRoles("dispatcher", 
     if (!agency) return res.status(404).json({ error: "Agency not found" });
     const { name, lat, lng, location, contact, capacity, available_beds } = req.body || {};
     if (!name) return res.status(400).json({ error: "Facility name is required" });
+    const facilityLat = lat === undefined ? Number(location?.coordinates?.[1]) : Number(lat);
+    const facilityLng = lng === undefined ? Number(location?.coordinates?.[0]) : Number(lng);
+    if (!Number.isFinite(facilityLat) || facilityLat < -90 || facilityLat > 90 || !Number.isFinite(facilityLng) || facilityLng < -180 || facilityLng > 180) {
+      return res.status(400).json({ error: "Valid facility latitude and longitude are required" });
+    }
+    const numericCapacity = capacity === undefined ? undefined : Number(capacity);
+    const numericBeds = available_beds === undefined ? undefined : Number(available_beds);
+    if ((numericCapacity !== undefined && (!Number.isFinite(numericCapacity) || numericCapacity < 0)) ||
+        (numericBeds !== undefined && (!Number.isFinite(numericBeds) || numericBeds < 0)) ||
+        (numericCapacity !== undefined && numericBeds !== undefined && numericBeds > numericCapacity)) {
+      return res.status(400).json({ error: "Capacity and available beds must be non-negative, with available beds no greater than capacity" });
+    }
     const facility = await Facility.create({
       agency_id: agency._id,
       name,
-      lat: lat === undefined ? location?.coordinates?.[1] : Number(lat),
-      lng: lng === undefined ? location?.coordinates?.[0] : Number(lng),
+      lat: facilityLat,
+      lng: facilityLng,
       location,
       contact,
-      capacity: capacity === undefined ? undefined : Number(capacity),
-      available_beds: available_beds === undefined ? undefined : Number(available_beds),
+      capacity: numericCapacity,
+      available_beds: numericBeds,
       capacity_updated_at: available_beds === undefined ? null : new Date(),
     });
     await audit(req.user, "facility.created", "Facility", facility._id, null, facility.toObject());
@@ -84,6 +100,18 @@ router.patch("/facilities/:facilityId", authMiddleware, requireRoles("dispatcher
     if (!facility) return res.status(404).json({ error: "Facility not found" });
     if (!canManageAgency(req, res, facility.agency_id)) return;
     const before = facility.toObject();
+    const nextCapacity = req.body?.capacity === undefined ? facility.capacity : Number(req.body.capacity);
+    const nextBeds = req.body?.available_beds === undefined ? facility.available_beds : Number(req.body.available_beds);
+    const nextLat = req.body?.lat === undefined ? facility.lat : Number(req.body.lat);
+    const nextLng = req.body?.lng === undefined ? facility.lng : Number(req.body.lng);
+    if ((nextCapacity != null && (!Number.isFinite(nextCapacity) || nextCapacity < 0)) ||
+        (nextBeds != null && (!Number.isFinite(nextBeds) || nextBeds < 0)) ||
+        (nextCapacity != null && nextBeds != null && nextBeds > nextCapacity)) {
+      return res.status(400).json({ error: "Capacity and available beds must be non-negative, with available beds no greater than capacity" });
+    }
+    if (!Number.isFinite(nextLat) || nextLat < -90 || nextLat > 90 || !Number.isFinite(nextLng) || nextLng < -180 || nextLng > 180) {
+      return res.status(400).json({ error: "Facility latitude and longitude must be valid coordinates" });
+    }
     const allowed = ["name", "contact", "capacity", "available_beds", "lat", "lng", "location"];
     for (const field of allowed) {
       if (req.body?.[field] !== undefined) facility[field] = req.body[field];
@@ -93,11 +121,11 @@ router.patch("/facilities/:facilityId", authMiddleware, requireRoles("dispatcher
       facility.available_beds = Number(req.body.available_beds);
       facility.capacity_updated_at = new Date();
     }
-    if (req.body?.lat !== undefined) facility.lat = Number(req.body.lat);
-    if (req.body?.lng !== undefined) facility.lng = Number(req.body.lng);
+    if (req.body?.lat !== undefined) facility.lat = nextLat;
+    if (req.body?.lng !== undefined) facility.lng = nextLng;
     await facility.save();
     await audit(req.user, "facility.updated", "Facility", facility._id, before, facility.toObject());
-    return res.json({ facility });
+    return res.json({ facility: { ...facility.toObject(), ...getCapacityFreshness(facility.capacity_updated_at) } });
   } catch (err) {
     return res.status(400).json({ error: err.message || "Unable to update facility" });
   }

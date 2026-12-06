@@ -35,8 +35,8 @@ const FacilitySchema = new mongoose.Schema({
     coordinates: { type: [Number], default: undefined },
   },
   contact: String,
-  capacity: Number,
-  available_beds: Number,
+  capacity: { type: Number, min: 0 },
+  available_beds: { type: Number, min: 0 },
   capacity_updated_at: { type: Date, default: null },
 }, { timestamps: true });
 
