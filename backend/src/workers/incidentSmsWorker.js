@@ -2,6 +2,9 @@ const { Worker } = require("bullmq");
 const { getConnection } = require("../lib/redis");
 const { Incident } = require("../models");
 const { sendSMS } = require("../lib/sms");
+const { NOTIFICATION_JOB_NAME } = require("../queues/incidentSmsQueue");
+const { sendAccountEmail } = require("../integrations/mailer");
+const { Queue } = require("bullmq");
 const {
   INCIDENT_SMS_QUEUE_NAME,
   SWEEP_JOB_NAME,
@@ -56,6 +59,12 @@ const startIncidentSmsWorker = () => {
       if (job.name === SWEEP_JOB_NAME) {
         return processDispatchSweep();
       }
+      if (job.name === NOTIFICATION_JOB_NAME) {
+        const { payload } = job.data;
+        const phone = String(payload?.reporter_phone || "").replace(/^(USSD|WEB|MOBILE)\s+/i, "");
+        if (!phone) throw new Error("SMS notification has no reporter phone");
+        return sendSMS(phone, payload.message);
+      }
     },
     { connection },
   );
@@ -70,6 +79,15 @@ const startIncidentSmsWorker = () => {
 
   worker.on("failed", (job, err) => {
     console.error(`❌ Incident SMS job ${job?.id} failed:`, err.message);
+    if (job?.attemptsMade >= (job.opts.attempts || 1)) {
+      const connection = getConnection();
+      if (connection) {
+        const deadLetter = new Queue("incident-sms-dead-letter", { connection });
+        deadLetter.add("failed-notification", { original: job.data, error: err.message, failedAt: new Date().toISOString() }).catch((queueError) => console.error("SMS dead-letter write failed:", queueError.message));
+      }
+      const adminEmail = process.env.ADMIN_ALERT_EMAIL;
+      if (adminEmail) sendAccountEmail({ to: adminEmail, subject: "QuickReach SMS delivery failed", text: `SMS job ${job.id} failed after retries: ${err.message}` }).catch((emailError) => console.error("SMS failure alert failed:", emailError.message));
+    }
   });
 
   return worker;

@@ -51,7 +51,7 @@ const nearestFacilityDistance = async (agencyId, lat, lng) => {
   return distances.length ? Math.min(...distances) : Infinity;
 };
 
-const routeToAgency = async (type, lat, lng) => {
+const routeToAgency = async (type, lat, lng, { exclude = [] } = {}) => {
   const normalized = String(type || "").trim().toLowerCase();
   const agencies = await Agency.find({ status: "active" }).lean();
   if (["unsure", "unknown", "not sure"].includes(normalized)) {
@@ -65,8 +65,9 @@ const routeToAgency = async (type, lat, lng) => {
 
   const allowedTypes = agencyTypeForIncident(type);
   if (!allowedTypes.length) return null;
+  const excluded = new Set(exclude.filter(Boolean).map(String));
   const covering = agencies.filter((agency) =>
-    allowedTypes.includes(agency.type) && agencyCoversPoint(agency, lat, lng),
+    !excluded.has(String(agency._id)) && allowedTypes.includes(agency.type) && agencyCoversPoint(agency, lat, lng),
   );
 
   let best = null;

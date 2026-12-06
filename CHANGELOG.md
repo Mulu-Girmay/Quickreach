@@ -6,3 +6,7 @@
 - Restricted online volunteer data to privileged responders and removed reporter rankings from analytics.
 - Added MongoDB, Redis, and incident SMS queue health details.
 - Added 15-minute access tokens, rotating refresh tokens, and logout revocation.
+- Added Redis-backed incident intake with idempotent retries and MongoDB replay sweeps.
+- Replaced process-local incident timers with delayed escalation jobs and a 10-second MongoDB recovery sweeper.
+- Added incident acknowledgement, location refinement, responder progress, decline and location updates, plus replayable event history.
+- Added the volunteer offer and reassignment ladder, queued SMS retries with dead-letter alerts, early USSD incident creation, and a 5-minute service canary.

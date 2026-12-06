@@ -108,8 +108,16 @@ Choose Location:
 3. Piassa
 4. Arada`;
           } else {
+            const intake = await triggerEmergency(
+              { ...session.data, locationName: selectedLocation },
+              phoneNumber,
+              sessionId,
+              "ussd",
+            );
             await updateSession(sessionId, STATES.CONFIRM, {
               locationName: selectedLocation,
+              incidentId: String(intake.incidentId),
+              nearestFacility: intake.nearestFacility,
             });
             response = `CON Confirm ${session.data.type} request at ${selectedLocation}?
 1. Yes, Send Help
@@ -120,15 +128,13 @@ Choose Location:
 
       case STATES.CONFIRM:
         if (lastInput === "1") {
-          const result = await triggerEmergency(
-            session.data,
-            phoneNumber,
-            sessionId,
-            "ussd",
-          );
-          response = `END Help is coming from ${result.nearestFacility}. Reference: #QR-${String(result.incidentId).slice(0, 5)}`;
+          response = `END Help is coming from ${session.data.nearestFacility || "the nearest team"}. Reference: #QR-${String(session.data.incidentId || "").slice(0, 5)}`;
           await clearSession(sessionId);
         } else {
+          if (session.data.incidentId) {
+            await Incident.findByIdAndUpdate(session.data.incidentId, { $set: { status: "Cancelled", cancel_reason: "USSD reporter cancelled before final confirmation", updated_at: new Date() } });
+            await IncidentEvent.create({ incident_id: session.data.incidentId, type: "incident.cancelled", actor_role: "citizen", data: { source: "ussd", reason: "reporter_cancelled" } });
+          }
           response = `END Request cancelled. Stay safe.`;
           await clearSession(sessionId);
         }
@@ -166,6 +172,7 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
         incident: existingClientIncident,
         nearestFacility: "Processing...",
         incident_access_token: existingClientIncident.access_token,
+        created: false,
       };
     }
   }
@@ -182,6 +189,7 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
         incident: existing,
         nearestFacility: "Processing...",
         incident_access_token: existing.access_token,
+        created: false,
       };
     }
   }
@@ -252,7 +260,9 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
 
   const accessToken = crypto.randomBytes(32).toString("hex");
 
-  const incident = await Incident.create({
+  let incident;
+  try {
+    incident = await Incident.create({
     type: data.type,
     lat,
     lng,
@@ -263,6 +273,8 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
     hospital_id: hospitalId,
     facility_id: facilityId,
     agency_id: agency?._id || null,
+    location_source: data.location_source || source || "unknown",
+    location_accuracy: Number.isFinite(Number(data.location_accuracy)) ? Number(data.location_accuracy) : null,
     offline_created: Boolean(data.offline_created),
     client_created_at: data.client_created_at
       ? new Date(data.client_created_at)
@@ -270,7 +282,14 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
     client_request_id: data.client_request_id || undefined,
     access_token: accessToken,
     triage_score: computeTriageScore(data.type, data.description),
-  });
+    });
+  } catch (error) {
+    if (error?.code === 11000 && data?.client_request_id) {
+      const existing = await Incident.findOne({ client_request_id: data.client_request_id });
+      if (existing) return { incidentId: existing._id, incident: existing, nearestFacility: "Processing...", incident_access_token: existing.access_token, created: false };
+    }
+    throw error;
+  }
 
   await IncidentEvent.create({
     incident_id: incident._id,
@@ -279,13 +298,22 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
     data: { category: data.type, agency_id: agency?._id || null },
   });
 
-  setupEscalationTimeout(incident._id);
+  const { isRedisAvailable } = require("../lib/redis");
+  if (isRedisAvailable()) {
+    try {
+      const { scheduleEscalations } = require("../queues/escalationQueue");
+      await scheduleEscalations(incident);
+    } catch (err) {
+      console.warn("[ESCALATION] Delayed jobs unavailable; Mongo sweeper will recover:", err.message);
+    }
+  }
 
   return {
     incidentId: incident._id,
     incident,
     nearestFacility: hospitalName,
     incident_access_token: accessToken,
+    created: true,
   };
 }
 
@@ -301,33 +329,6 @@ function computeTriageScore(type, description) {
   if (type === "Medical") return 3;
   if (type === "Fire") return 4;
   return 2;
-}
-
-function setupEscalationTimeout(incidentId) {
-  setTimeout(async () => {
-    try {
-      const incident = await Incident.findById(incidentId);
-      if (!incident || incident.status !== "Pending") return;
-
-      console.log(
-        `[ESCALATION] Incident ${incidentId} not acknowledged in 60s.`,
-      );
-
-      const { emitPushToEmergencyTeam } = require("../services/pushFanout");
-      await emitPushToEmergencyTeam(
-        {
-          title: "⚠️ Unacknowledged Emergency",
-          body: `${incident.type} incident has been pending for over 60 seconds. Immediate attention required.`,
-          url: "/dispatcher",
-          tag: `escalation-${incidentId}`,
-          data: { incidentId: String(incidentId), status: "Pending" },
-        },
-        { incidentLocation: { lat: incident.lat, lng: incident.lng } },
-      );
-    } catch (err) {
-      console.error("[ESCALATION] Push failed:", err.message);
-    }
-  }, 60000);
 }
 
 module.exports = { ussdHandler, triggerEmergency, computeTriageScore };

@@ -41,7 +41,7 @@ function createApp() {
   app.use("/api/auth", require("./modules/accounts/routes"));
   app.use("/api/agencies", require("./modules/agencies/routes"));
   app.use("/api/admin", require("./modules/agencies/admin.routes"));
-  app.use("/api/incidents", require("./routes/incidents.routes"));
+  app.use("/api/incidents", require("./modules/incidents/routes"));
   app.use("/api/hospitals", require("./routes/hospitals.routes"));
   app.use("/api/volunteers", require("./routes/volunteers.routes"));
   app.use("/api/messages", require("./routes/messages.routes"));

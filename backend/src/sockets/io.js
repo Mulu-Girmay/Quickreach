@@ -124,7 +124,7 @@ const eligibleVolunteerRooms = async (incident) => {
   return volunteers
     .filter((volunteer) => {
       if (volunteer.lat == null || volunteer.lng == null) return false;
-      return haversineKm(Number(incident.lat), Number(incident.lng), Number(volunteer.lat), Number(volunteer.lng)) <= 10;
+      return haversineKm(Number(incident.lat), Number(incident.lng), Number(volunteer.lat), Number(volunteer.lng)) <= Number(incident.volunteer_radius_km || 5);
     })
     .map((volunteer) => volunteerRoom(volunteer._id));
 };

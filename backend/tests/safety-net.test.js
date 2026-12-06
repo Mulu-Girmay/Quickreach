@@ -102,8 +102,37 @@ describe("Phase 0 safety net", () => {
     expect((await call("")).text).toContain("Welcome to QuickReach Emergency");
     expect((await call("1")).text).toContain("Choose Location");
     expect((await call("1*2")).text).toContain("Confirm Medical request at Bole");
+    expect(await Incident.countDocuments({ reporter_phone: /USSD/ })).toBe(1);
     expect((await call("1*2*1")).text).toContain("END Help is coming");
     expect(await Incident.countDocuments({ reporter_phone: /USSD/ })).toBe(1);
+  });
+
+  test("serves incident events since a timestamp and accepts reporter location refinements", async () => {
+    const created = await reportIncident("phase2-location");
+    const eventList = await request(app)
+      .get(`/api/incidents/${created.body.incidentId}/events?since=2000-01-01T00:00:00.000Z`)
+      .set("x-incident-token", created.body.incident_access_token);
+    expect(eventList.status).toBe(200);
+    expect(eventList.body.events.some((event) => event.type === "incident.created")).toBe(true);
+
+    const updated = await request(app)
+      .post(`/api/incidents/${created.body.incidentId}/location`)
+      .set("x-incident-token", created.body.incident_access_token)
+      .send({ lat: 9.04, lng: 38.76, location_source: "gps_refinement", location_accuracy: 12 });
+    expect(updated.status).toBe(200);
+    expect(updated.body.incident.location_source).toBe("gps_refinement");
+    expect(updated.body.incident.location_accuracy).toBe(12);
+  });
+
+  test("dispatcher acknowledgement records a timestamp and blocks repeat acknowledgement", async () => {
+    const created = await reportIncident("phase2-ack");
+    const { token } = await createUser({ role: "dispatcher" });
+    const ack = () => request(app)
+      .post(`/api/incidents/${created.body.incidentId}/acknowledge`)
+      .set("Authorization", `Bearer ${token}`);
+    expect((await ack()).status).toBe(200);
+    expect((await Incident.findById(created.body.incidentId)).acknowledged_at).toBeTruthy();
+    expect((await ack()).status).toBe(409);
   });
 
   test("requires privileged access for online volunteer location data", async () => {

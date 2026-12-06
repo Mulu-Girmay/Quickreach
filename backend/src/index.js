@@ -6,6 +6,11 @@ const { initRedis } = require("./lib/redis");
 const { startIncidentUpdateService } = require("./services/incidentNotifier");
 const { startEmailWorker } = require("./workers/emailWorker");
 const { startUnverifiedAccountCleanup } = require("./modules/accounts/cleanup");
+const { isRedisAvailable } = require("./lib/redis");
+const { startEscalationSweeper } = require("./modules/escalation/sweeper");
+const { startEscalationWorker } = require("./workers/escalationWorker");
+const { startIncidentIntakeWorker } = require("./workers/incidentIntakeWorker");
+const { startCanary } = require("./services/canary");
 
 const { app, server } = createApp();
 const PORT = require("./config/env").port;
@@ -15,6 +20,12 @@ const startServer = async () => {
     await connectDB();
     await initRedis();
     startEmailWorker();
+    startEscalationSweeper();
+    startCanary();
+    if (isRedisAvailable()) {
+      startEscalationWorker();
+      startIncidentIntakeWorker();
+    }
     startUnverifiedAccountCleanup();
     await startIncidentUpdateService();
     server.listen(PORT, () => {
