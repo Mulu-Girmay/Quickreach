@@ -1,5 +1,5 @@
 const express = require("express");
-const { Incident, Message } = require("../models");
+const { Incident, Message, IncidentEvent, Agency } = require("../models");
 const { triggerEmergency } = require("../ussd/handler");
 const { sendSMS } = require("../lib/sms");
 const { authMiddleware } = require("../lib/auth");
@@ -14,6 +14,8 @@ const { emitIncidentEvent, emitToTeamAndIncident } = require("../sockets/io");
 const { normalizeIncidentMessageRole } = require("../utils/normalize");
 const { maskPhone } = require("../utils/mask");
 const { incidentCreationLimiter } = require("../middleware/ratelimit");
+const { normalizeRole } = require("../utils/normalize");
+const { haversineKm } = require("../utils/geo");
 
 const router = express.Router();
 
@@ -119,14 +121,40 @@ router.post("/public", incidentCreationLimiter, async (req, res) => {
 router.get(
   "/",
   authMiddleware,
-  requireRoles("volunteer", "dispatcher", "admin"),
+  requireRoles("volunteer", "dispatcher", "super_admin"),
   async (req, res) => {
     try {
-      const incidents = await Incident.find().sort({ created_at: -1 }).lean();
-      const role = normalizeIncidentMessageRole(req.user?.role);
+      const role = normalizeRole(req.user?.role);
+      let query = {};
+      if (role === "dispatcher") {
+        query.agency_id = req.user.agency_id || null;
+      } else if (role === "volunteer") {
+        if (!req.user.email_verified || req.user.approval_status !== "approved" || !req.user.is_online) {
+          return res.json({ incidents: [] });
+        }
+        const matchingTypes = [];
+        if (req.user.skills?.includes("health")) matchingTypes.push("Medical", "Accident", "Disaster", "Unsure");
+        if (req.user.skills?.includes("fire_safety")) matchingTypes.push("Fire");
+        if (!matchingTypes.length) return res.json({ incidents: [] });
+        query = {
+          $or: [
+            { assigned_volunteer_id: req.user._id },
+            { status: "Pending", type: { $in: matchingTypes }, agency_id: { $ne: null } },
+          ],
+        };
+      }
+      let incidents = await Incident.find(query).sort({ created_at: -1 }).lean();
+
+      if (role === "volunteer") {
+        incidents = incidents.filter((incident) => {
+          if (String(incident.assigned_volunteer_id || "") === String(req.user._id)) return true;
+          if (req.user.lat == null || req.user.lng == null) return false;
+          return haversineKm(Number(req.user.lat), Number(req.user.lng), incident.lat, incident.lng) <= 10;
+        });
+      }
 
       const sanitized =
-        role === "dispatcher"
+        role === "dispatcher" || role === "super_admin"
           ? incidents
           : incidents.map((incident) => ({
               ...incident,
@@ -158,12 +186,16 @@ router.get("/:id", requireIncidentAccess, async (req, res) => {
 router.get(
   "/:id/recommendation",
   authMiddleware,
-  requireRoles("dispatcher", "admin"),
+  requireRoles("dispatcher", "super_admin"),
   async (req, res) => {
     try {
       const incident = await Incident.findById(req.params.id);
       if (!incident) {
         return res.status(404).json({ error: "Incident not found" });
+      }
+      if (normalizeRole(req.user.role) === "dispatcher" &&
+          String(incident.agency_id || "") !== String(req.user.agency_id || "")) {
+        return res.status(403).json({ error: "This dispatcher can only view their agency's incidents" });
       }
 
       const recommendation = await buildIncidentRecommendation(incident);
@@ -177,12 +209,16 @@ router.get(
 router.get(
   "/:id/timeline",
   authMiddleware,
-  requireRoles("dispatcher", "admin"),
+  requireRoles("dispatcher", "super_admin"),
   async (req, res) => {
     try {
       const incident = await Incident.findById(req.params.id);
       if (!incident) {
         return res.status(404).json({ error: "Incident not found" });
+      }
+      if (normalizeRole(req.user.role) === "dispatcher" &&
+          String(incident.agency_id || "") !== String(req.user.agency_id || "")) {
+        return res.status(403).json({ error: "This dispatcher can only view their agency's incidents" });
       }
 
       const timeline = await buildIncidentTimeline(incident);
@@ -196,7 +232,7 @@ router.get(
 router.post(
   "/:id/volunteer-accept",
   authMiddleware,
-  requireRoles("volunteer", "dispatcher", "admin"),
+  requireRoles("volunteer", "dispatcher"),
   async (req, res) => {
     try {
       const { id } = req.params;
@@ -210,6 +246,31 @@ router.post(
               ? "Your volunteer application was not approved. Contact a dispatcher for details."
               : "Your volunteer registration is pending dispatcher approval.",
         });
+      }
+      if (role === "volunteer" && !volunteer.email_verified) {
+        return res.status(403).json({ error: "Please verify your email before responding to incidents" });
+      }
+
+      const targetIncident = await Incident.findById(id).select("type agency_id");
+      if (!targetIncident) return res.status(404).json({ error: "Incident not found" });
+      const targetAgency = targetIncident.agency_id
+        ? await Agency.findById(targetIncident.agency_id).select("type")
+        : null;
+      if (role === "dispatcher" &&
+          String(targetIncident.agency_id || "") !== String(volunteer.agency_id || "")) {
+        return res.status(403).json({ error: "This dispatcher can only manage their agency's incidents" });
+      }
+      const incidentType = String(targetIncident.type || "").toLowerCase();
+      const policeIncident = targetAgency?.type === "police" ||
+        ["police", "crime", "threat", "crime or threat"].includes(incidentType);
+      if (role === "volunteer" && policeIncident) {
+        return res.status(403).json({ error: "Volunteers cannot be sent to police or crime incidents" });
+      }
+      if (role === "volunteer") {
+        const requiredSkill = ["fire", "fire & rescue"].includes(incidentType) ? "fire_safety" : "health";
+        if (!volunteer.skills?.includes(requiredSkill)) {
+          return res.status(403).json({ error: "Your approved skills do not match this incident" });
+        }
       }
 
       // Atomic, conditional update: only succeeds if assigned_volunteer_id
@@ -248,6 +309,14 @@ router.post(
           assigned_volunteer_name: existing.assigned_volunteer_name,
         });
       }
+
+      await IncidentEvent.create({
+        incident_id: incident._id,
+        type: "incident.accepted",
+        actor_id: volunteer._id,
+        actor_role: role,
+        data: { assigned_volunteer_id: volunteer._id },
+      });
 
       const responderLabel =
         normalizeIncidentMessageRole(volunteer.role) || "volunteer";
@@ -304,7 +373,7 @@ const VALID_STATUS_TRANSITIONS = {
 router.patch(
   "/:id/status",
   authMiddleware,
-  requireRoles("dispatcher", "admin"),
+  requireRoles("dispatcher"),
   async (req, res) => {
     try {
       const { id } = req.params;
@@ -313,6 +382,9 @@ router.patch(
       const current = await Incident.findById(id);
       if (!current) {
         return res.status(404).json({ error: "Incident not found" });
+      }
+      if (String(current.agency_id || "") !== String(req.user.agency_id || "")) {
+        return res.status(403).json({ error: "This dispatcher can only update their agency's incidents" });
       }
 
       const allowedNextStatuses =
@@ -337,6 +409,14 @@ router.patch(
       if (!incident) {
         return res.status(404).json({ error: "Incident not found" });
       }
+
+      await IncidentEvent.create({
+        incident_id: incident._id,
+        type: "incident.status_changed",
+        actor_id: req.user._id,
+        actor_role: "dispatcher",
+        data: { status },
+      });
 
       const dispatcherUpdate = await Message.create({
         incident_id: id,
@@ -380,6 +460,60 @@ router.patch(
     } catch (err) {
       console.error("Update status error:", err);
       res.status(500).json({ error: "Failed to update status" });
+    }
+  },
+);
+
+router.post(
+  "/:id/handoff",
+  authMiddleware,
+  requireRoles("dispatcher"),
+  async (req, res) => {
+    try {
+      const { agency_id: destinationAgencyId, reason } = req.body || {};
+      if (!destinationAgencyId || typeof reason !== "string" || !reason.trim()) {
+        return res.status(400).json({ error: "agency_id and a handoff reason are required" });
+      }
+      const incident = await Incident.findById(req.params.id);
+      if (!incident) return res.status(404).json({ error: "Incident not found" });
+      if (String(incident.agency_id || "") !== String(req.user.agency_id || "")) {
+        return res.status(403).json({ error: "This dispatcher can only hand off their agency's incidents" });
+      }
+      const destination = await Agency.findOne({ _id: destinationAgencyId, status: "active" });
+      if (!destination) return res.status(404).json({ error: "Active destination agency not found" });
+      if (String(destination._id) === String(incident.agency_id)) {
+        return res.status(400).json({ error: "Incident already belongs to this agency" });
+      }
+      const fromAgencyId = incident.agency_id;
+      incident.handoffs.push({
+        from_agency_id: fromAgencyId,
+        to_agency_id: destination._id,
+        reason: reason.trim(),
+        actor_id: req.user._id,
+        at: new Date(),
+      });
+      incident.agency_id = destination._id;
+      incident.updated_at = new Date();
+      await incident.save();
+      await IncidentEvent.create({
+        incident_id: incident._id,
+        type: "incident.handed_off",
+        actor_id: req.user._id,
+        actor_role: "dispatcher",
+        data: { from_agency_id: fromAgencyId, to_agency_id: destination._id, reason: reason.trim() },
+      });
+      const handoffMessage = await Message.create({
+        incident_id: incident._id,
+        sender: "dispatcher",
+        agency_id: destination._id,
+        message: `Incident handed to ${destination.name}: ${reason.trim()}`,
+      });
+      emitIncidentEvent("incident-handoff", incident, { incidentId: incident._id });
+      emitToTeamAndIncident(incident._id, `message-${incident._id}`, handoffMessage);
+      return res.json({ incident });
+    } catch (err) {
+      console.error("Incident handoff error:", err);
+      return res.status(500).json({ error: "Unable to hand off incident" });
     }
   },
 );

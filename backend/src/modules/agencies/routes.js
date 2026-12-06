@@ -1,0 +1,127 @@
+const express = require("express");
+const { Agency, Facility, AuditLog } = require("../../models");
+const { authMiddleware } = require("../../lib/auth");
+const { requireRoles } = require("../../middleware/roles");
+const { normalizeRole } = require("../../utils/normalize");
+
+const router = express.Router();
+const canManageAgency = (req, res, agencyId) => {
+  if (normalizeRole(req.user?.role) === "super_admin") return true;
+  if (String(req.user?.agency_id || "") === String(agencyId)) return true;
+  res.status(403).json({ error: "This dispatcher can only manage their own agency" });
+  return false;
+};
+
+const audit = (actor, action, targetType, targetId, before, after) =>
+  AuditLog.create({ actor_id: actor._id, action, target_type: targetType, target_id: String(targetId), before, after });
+
+router.get("/", authMiddleware, requireRoles("dispatcher", "super_admin"), async (req, res) => {
+  const query = normalizeRole(req.user.role) === "super_admin"
+    ? {}
+    : { _id: req.user.agency_id };
+  const agencies = await Agency.find(query).sort({ name: 1 }).lean();
+  return res.json({ agencies });
+});
+
+router.post("/", authMiddleware, requireRoles("super_admin"), async (req, res) => {
+  try {
+    const { name, type, contact_phone, contact_email, coverage, verification_ref, is_call_taker } = req.body || {};
+    if (!name || !["health", "fire", "police", "other"].includes(type)) {
+      return res.status(400).json({ error: "name and a valid agency type are required" });
+    }
+    const agency = await Agency.create({
+      name,
+      type,
+      contact_phone,
+      contact_email,
+      coverage,
+      verification_ref,
+      is_call_taker: Boolean(is_call_taker),
+      status: "pending_verification",
+      created_by: req.user._id,
+    });
+    await audit(req.user, "agency.created", "Agency", agency._id, null, agency.toObject());
+    return res.status(201).json({ agency });
+  } catch (err) {
+    return res.status(400).json({ error: err.message || "Unable to create agency" });
+  }
+});
+
+router.get("/:agencyId/facilities", authMiddleware, requireRoles("dispatcher", "super_admin"), async (req, res) => {
+  if (!canManageAgency(req, res, req.params.agencyId)) return;
+  const facilities = await Facility.find({ agency_id: req.params.agencyId }).sort({ name: 1 }).lean();
+  return res.json({ facilities });
+});
+
+router.post("/:agencyId/facilities", authMiddleware, requireRoles("dispatcher", "super_admin"), async (req, res) => {
+  if (!canManageAgency(req, res, req.params.agencyId)) return;
+  try {
+    const agency = await Agency.findById(req.params.agencyId);
+    if (!agency) return res.status(404).json({ error: "Agency not found" });
+    const { name, lat, lng, location, contact, capacity, available_beds } = req.body || {};
+    if (!name) return res.status(400).json({ error: "Facility name is required" });
+    const facility = await Facility.create({
+      agency_id: agency._id,
+      name,
+      lat: lat === undefined ? location?.coordinates?.[1] : Number(lat),
+      lng: lng === undefined ? location?.coordinates?.[0] : Number(lng),
+      location,
+      contact,
+      capacity: capacity === undefined ? undefined : Number(capacity),
+      available_beds: available_beds === undefined ? undefined : Number(available_beds),
+      capacity_updated_at: available_beds === undefined ? null : new Date(),
+    });
+    await audit(req.user, "facility.created", "Facility", facility._id, null, facility.toObject());
+    return res.status(201).json({ facility });
+  } catch (err) {
+    return res.status(400).json({ error: err.message || "Unable to create facility" });
+  }
+});
+
+router.patch("/facilities/:facilityId", authMiddleware, requireRoles("dispatcher", "super_admin"), async (req, res) => {
+  try {
+    const facility = await Facility.findById(req.params.facilityId);
+    if (!facility) return res.status(404).json({ error: "Facility not found" });
+    if (!canManageAgency(req, res, facility.agency_id)) return;
+    const before = facility.toObject();
+    const allowed = ["name", "contact", "capacity", "available_beds", "lat", "lng", "location"];
+    for (const field of allowed) {
+      if (req.body?.[field] !== undefined) facility[field] = req.body[field];
+    }
+    if (req.body?.capacity !== undefined) facility.capacity = Number(req.body.capacity);
+    if (req.body?.available_beds !== undefined) {
+      facility.available_beds = Number(req.body.available_beds);
+      facility.capacity_updated_at = new Date();
+    }
+    if (req.body?.lat !== undefined) facility.lat = Number(req.body.lat);
+    if (req.body?.lng !== undefined) facility.lng = Number(req.body.lng);
+    await facility.save();
+    await audit(req.user, "facility.updated", "Facility", facility._id, before, facility.toObject());
+    return res.json({ facility });
+  } catch (err) {
+    return res.status(400).json({ error: err.message || "Unable to update facility" });
+  }
+});
+
+router.patch("/:agencyId", authMiddleware, requireRoles("super_admin"), async (req, res) => {
+  try {
+    const agency = await Agency.findById(req.params.agencyId);
+    if (!agency) return res.status(404).json({ error: "Agency not found" });
+    const before = agency.toObject();
+    const allowed = ["name", "type", "contact_phone", "contact_email", "coverage", "verification_ref", "is_call_taker"];
+    for (const field of allowed) if (req.body?.[field] !== undefined) agency[field] = req.body[field];
+    if (req.body?.status !== undefined) {
+      if (!["pending_verification", "active", "suspended"].includes(req.body.status)) {
+        return res.status(400).json({ error: "Invalid agency status" });
+      }
+      agency.status = req.body.status;
+    }
+    await agency.save();
+    await audit(req.user, "agency.updated", "Agency", agency._id, before, agency.toObject());
+    return res.json({ agency });
+  } catch (err) {
+    return res.status(400).json({ error: err.message || "Unable to update agency" });
+  }
+});
+
+module.exports = router;

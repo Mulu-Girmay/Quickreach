@@ -1,17 +1,21 @@
-require("dotenv").config({ debug: true });
+require("./config/env");
 
 const { createApp } = require("./app");
 const { connectDB } = require("./lib/mongodb");
 const { initRedis } = require("./lib/redis");
 const { startIncidentUpdateService } = require("./services/incidentNotifier");
+const { startEmailWorker } = require("./workers/emailWorker");
+const { startUnverifiedAccountCleanup } = require("./modules/accounts/cleanup");
 
 const { app, server } = createApp();
-const PORT = process.env.PORT || 3000;
+const PORT = require("./config/env").port;
 
 const startServer = async () => {
   try {
     await connectDB();
     await initRedis();
+    startEmailWorker();
+    startUnverifiedAccountCleanup();
     await startIncidentUpdateService();
     server.listen(PORT, () => {
       console.log(`

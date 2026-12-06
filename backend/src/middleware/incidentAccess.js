@@ -1,5 +1,5 @@
 const { authMiddleware } = require("../lib/auth");
-const { normalizeIncidentMessageRole } = require("../utils/normalize");
+const { normalizeRole } = require("../utils/normalize");
 const { Incident } = require("../models");
 
 const getIncidentAccessToken = (req) =>
@@ -11,17 +11,15 @@ const requireIncidentAccess = async (req, res, next) => {
   const token = getIncidentAccessToken(req);
   const authHeader = req.headers.authorization;
 
+  if (!incidentId) return res.status(400).json({ error: "Incident id is required" });
+
   if (authHeader) {
     return authMiddleware(req, res, () => {
-      const role = normalizeIncidentMessageRole(req.user?.role);
-      if (!role) {
-        return res.status(403).json({ error: "Insufficient role permissions" });
-      }
-      // Citizens with a JWT still need a valid incident token
+      const role = normalizeRole(req.user?.role);
       if (role === "citizen") {
         return validateIncidentToken(token, incidentId, res, next);
       }
-      return next();
+      return checkRoleIncidentScope(role, req.user, incidentId, req.method, res, next);
     });
   }
 
@@ -34,6 +32,35 @@ const requireIncidentAccess = async (req, res, next) => {
   }
 
   return validateIncidentToken(token, incidentId, res, next);
+};
+
+const checkRoleIncidentScope = async (role, user, incidentId, method, res, next) => {
+  if (role === "super_admin") {
+    if (!["GET", "HEAD"].includes(method)) {
+      return res.status(403).json({ error: "Super admins have read-only incident access" });
+    }
+    return next();
+  }
+  if (!["dispatcher", "volunteer"].includes(role)) {
+    return res.status(403).json({ error: "Insufficient role permissions" });
+  }
+  try {
+    const incident = await Incident.findById(incidentId).select("agency_id assigned_volunteer_id");
+    if (!incident) return res.status(404).json({ error: "Incident not found" });
+    if (role === "dispatcher") {
+      const legacyUnscoped = !incident.agency_id && !user.agency_id;
+      if (!legacyUnscoped && String(incident.agency_id || "") !== String(user.agency_id || "")) {
+        return res.status(403).json({ error: "This dispatcher can only access their agency's incidents" });
+      }
+      return next();
+    }
+    if (String(incident.assigned_volunteer_id || "") !== String(user._id)) {
+      return res.status(403).json({ error: "Volunteers can only access incidents assigned to them" });
+    }
+    return next();
+  } catch {
+    return res.status(400).json({ error: "Invalid incident id" });
+  }
 };
 
 // Validates the token against the stored access_token on the Incident document.

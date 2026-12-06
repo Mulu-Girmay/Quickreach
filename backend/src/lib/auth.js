@@ -9,10 +9,15 @@ const REFRESH_TOKEN_TTL_SECONDS = Number(
   process.env.REFRESH_TOKEN_TTL_SECONDS || 7 * 24 * 60 * 60,
 );
 const REFRESH_KEY_PREFIX = "quickreach:refresh:";
+const USER_REFRESH_KEY_PREFIX = "quickreach:refresh-user:";
 const localRefreshSessions = new Map();
 const consumeRefreshScript =
   "local value = redis.call('GET', KEYS[1]); " +
-  "if value then redis.call('DEL', KEYS[1]); end; return value";
+  "if value then redis.call('DEL', KEYS[1]); redis.call('SREM', KEYS[2], ARGV[1]); end; return value";
+const revokeAllRefreshScript =
+  "local ids = redis.call('SMEMBERS', KEYS[1]); " +
+  "for _, jti in ipairs(ids) do redis.call('DEL', ARGV[1] .. jti); end; " +
+  "redis.call('DEL', KEYS[1]); return #ids";
 
 if (!JWT_SECRET) {
   throw new Error(
@@ -49,6 +54,9 @@ const issueTokenPair = async (user) => {
 
   if (redis) {
     await redis.set(`${REFRESH_KEY_PREFIX}${decoded.jti}`, id, "EX", REFRESH_TOKEN_TTL_SECONDS);
+    const userRefreshKey = `${USER_REFRESH_KEY_PREFIX}${id}`;
+    await redis.sadd(userRefreshKey, decoded.jti);
+    await redis.expire(userRefreshKey, REFRESH_TOKEN_TTL_SECONDS);
   } else {
     localRefreshSessions.set(refreshToken, {
       userId: id,
@@ -72,8 +80,10 @@ const consumeRefreshToken = async (token) => {
   if (redis) {
     const userId = await redis.eval(
       consumeRefreshScript,
-      1,
+      2,
       `${REFRESH_KEY_PREFIX}${decoded.jti}`,
+      `${USER_REFRESH_KEY_PREFIX}${decoded.id}`,
+      decoded.jti,
     );
     return userId ? String(userId) : null;
   }
@@ -82,6 +92,28 @@ const consumeRefreshToken = async (token) => {
   localRefreshSessions.delete(token);
   if (!session || session.expiresAt <= Date.now()) return null;
   return session.userId;
+};
+
+const revokeAllUserRefreshTokens = async (userId) => {
+  const id = String(userId);
+  const redis = getRefreshStore();
+  if (redis) {
+    return redis.eval(
+      revokeAllRefreshScript,
+      1,
+      `${USER_REFRESH_KEY_PREFIX}${id}`,
+      REFRESH_KEY_PREFIX,
+    );
+  }
+
+  let revoked = 0;
+  for (const [token, session] of localRefreshSessions.entries()) {
+    if (session.userId === id) {
+      localRefreshSessions.delete(token);
+      revoked += 1;
+    }
+  }
+  return revoked;
 };
 
 const revokeRefreshToken = async (token) => {
@@ -129,6 +161,7 @@ module.exports = {
   issueTokenPair,
   consumeRefreshToken,
   revokeRefreshToken,
+  revokeAllUserRefreshTokens,
   authMiddleware,
   verifyUserFromToken,
   JWT_SECRET,

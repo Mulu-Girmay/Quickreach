@@ -112,6 +112,9 @@ describe("Phase 0 safety net", () => {
       email: "online@example.com",
       role: "volunteer",
       approval_status: "approved",
+      approved_skills: ["health"],
+      skills: ["health"],
+      email_verified: true,
       is_online: true,
       lat: 9.03,
       lng: 38.75,
@@ -129,7 +132,7 @@ describe("Phase 0 safety net", () => {
 
     const { token: dispatcherToken } = await createUser({
       email: "dispatcher@example.com",
-      role: "dispatcher",
+      role: "super_admin",
     });
     const allowed = await request(app)
       .get("/api/volunteers/online")
@@ -144,7 +147,7 @@ describe("Phase 0 safety net", () => {
       email: "refresh@example.com",
       password: "test-password-123",
     });
-    expect(registered.status).toBe(200);
+    expect(registered.status).toBe(201);
     expect(registered.body.token).toBeTruthy();
     expect(registered.body.refreshToken).toBeTruthy();
     const accessClaims = jwt.decode(registered.body.token);

@@ -2,7 +2,7 @@ const bcrypt = require("bcryptjs");
 const { connectDB, mongoose } = require("../lib/mongodb");
 const { Volunteer } = require("../models");
 
-const ALLOWED_ROLES = ["citizen", "volunteer", "dispatcher", "admin"];
+const ALLOWED_ROLES = ["citizen", "volunteer", "dispatcher", "super_admin"];
 
 const parseArgs = () => {
   const args = {};
@@ -21,6 +21,7 @@ const seedUser = async ({
   role,
   name,
   forceReset = false,
+  agencyId = null,
 }) => {
   const normalizedRole = String(role).toLowerCase();
   const displayName = name || email.split("@")[0];
@@ -41,9 +42,13 @@ const seedUser = async ({
       $set: {
         name: displayName,
         role: normalizedRole,
+        agency_id: agencyId,
         password: hashedPassword,
         approval_status: "approved",
         is_active: true,
+        email_verified: true,
+        email_verified_at: new Date(),
+        status: "active",
       },
     },
     { upsert: true, new: true },
@@ -67,72 +72,13 @@ const seedUser = async ({
 
 const run = async () => {
   const args = parseArgs();
-  const {
-    email,
-    password,
-    role = "dispatcher",
-    name,
-    force = false,
-    "reset-password": resetPassword,
-  } = args;
+  const { email, password, role = "dispatcher", name, agency_id: agencyId, force = false, "reset-password": resetPassword } = args;
   const forceReset = force === "true" || force === true || resetPassword === "true";
 
   await connectDB();
 
-  // If run with no arguments (e.g. `npm run seed`), seed default demo dispatcher and volunteer idempotently
   if (!email || !password) {
-    if (!email && !password) {
-      const dispatcherEmail =
-        process.env.DISPATCHER_SEED_EMAIL || "dispatcher@quickreach.com";
-      const defaultPassword =
-        process.env.DISPATCHER_SEED_PASSWORD ||
-        process.env.DEMO_ACCOUNTS_PASSWORD ||
-        "password123";
-      const dispatcherName = process.env.DISPATCHER_SEED_NAME || "Lead Dispatcher";
-
-      const volunteerEmail =
-        process.env.VOLUNTEER_SEED_EMAIL || "volunteer@quickreach.com";
-      const volunteerPassword =
-        process.env.VOLUNTEER_SEED_PASSWORD ||
-        process.env.DEMO_ACCOUNTS_PASSWORD ||
-        "password123";
-      const volunteerName =
-        process.env.VOLUNTEER_SEED_NAME || "Certified First Responder";
-
-      console.log(
-        "Seeding initial accounts idempotently (run with --force=true to reset passwords)...\n",
-      );
-
-      await seedUser({
-        email: dispatcherEmail,
-        password: defaultPassword,
-        role: "dispatcher",
-        name: dispatcherName,
-        forceReset,
-      });
-
-      console.log("");
-
-      await seedUser({
-        email: volunteerEmail,
-        password: volunteerPassword,
-        role: "volunteer",
-        name: volunteerName,
-        forceReset,
-      });
-
-      console.log("\n💡 Credentials overview:");
-      console.log(`   Dispatcher: ${dispatcherEmail} (password: ${defaultPassword})`);
-      console.log(`   Volunteer:  ${volunteerEmail} (password: ${volunteerPassword})`);
-
-      await mongoose.disconnect();
-      process.exit(0);
-    } else {
-      console.error(
-        'Usage: node src/scripts/createPrivilegedUser.js --email=you@example.com --password=SomeStrongPassword123 --role=dispatcher [--name="Your Name"] [--force=true]',
-      );
-      process.exit(1);
-    }
+    throw new Error('Usage: npm run create-user -- --email=you@example.com --password=... --role=super_admin|dispatcher --agency_id=...');
   }
 
   const normalizedRole = String(role).toLowerCase();
@@ -147,11 +93,15 @@ const run = async () => {
     console.error("Password must be at least 8 characters.");
     process.exit(1);
   }
+  if (normalizedRole === "dispatcher" && !agencyId) {
+    throw new Error("Dispatcher creation requires --agency_id. Use the invitation API for normal account setup.");
+  }
 
   await seedUser({
     email,
     password,
     role: normalizedRole,
+    agencyId,
     name,
     forceReset,
   });

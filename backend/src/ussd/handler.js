@@ -4,8 +4,9 @@ const {
   updateSession,
   clearSession,
 } = require("./sessionManager");
-const { Incident } = require("../models");
+const { Incident, IncidentEvent } = require("../models");
 const { findNearestHospital } = require("../services/hospitalRecommendation");
+const { routeToAgency } = require("../modules/agencies/coverage");
 const crypto = require("crypto");
 
 const ussdHandler = async (req, res) => {
@@ -202,13 +203,22 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
   }
 
   let hospitalId = null;
+  let facilityId = null;
   let hospitalName = "Emergency Center";
+  let agency = null;
+
+  try {
+    agency = await routeToAgency(data.type, Number(lat), Number(lng));
+  } catch (err) {
+    console.error("[ROUTING] Agency lookup failed:", err.message);
+  }
 
   try {
     const nearest = await findNearestHospital(lat, lng);
 
     if (nearest) {
       hospitalId = nearest.hospital._id;
+      facilityId = nearest.hospital._id;
       hospitalName = nearest.hospital.name;
     }
   } catch {
@@ -251,6 +261,8 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
     description: data.description || undefined,
     session_id: sessionId,
     hospital_id: hospitalId,
+    facility_id: facilityId,
+    agency_id: agency?._id || null,
     offline_created: Boolean(data.offline_created),
     client_created_at: data.client_created_at
       ? new Date(data.client_created_at)
@@ -258,6 +270,13 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
     client_request_id: data.client_request_id || undefined,
     access_token: accessToken,
     triage_score: computeTriageScore(data.type, data.description),
+  });
+
+  await IncidentEvent.create({
+    incident_id: incident._id,
+    type: "incident.created",
+    actor_role: "citizen",
+    data: { category: data.type, agency_id: agency?._id || null },
   });
 
   setupEscalationTimeout(incident._id);

@@ -1,0 +1,218 @@
+const express = require("express");
+const bcrypt = require("bcryptjs");
+const { User } = require("../../models");
+const {
+  issueTokenPair,
+  consumeRefreshToken,
+  revokeRefreshToken,
+  revokeAllUserRefreshTokens,
+  authMiddleware,
+} = require("../../lib/auth");
+const { requireRoles } = require("../../middleware/roles");
+const { registerLimiter, loginLimiter } = require("../../middleware/ratelimit");
+const {
+  normalizeEmail,
+  sendVerificationEmail,
+  verifyEmail,
+  requestResendVerification,
+  requestPasswordReset,
+  resetPassword,
+  activateInvitation,
+} = require("./service");
+const { getEmailPreviews } = require("../../integrations/mailer");
+const messages = require("../../config/messages");
+
+const router = express.Router();
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MIN_PASSWORD_LENGTH = 8;
+const safeUser = (user) => {
+  const data = user.toObject ? user.toObject() : { ...user };
+  delete data.password;
+  delete data.push_subscriptions;
+  return data;
+};
+
+router.post("/register", registerLimiter, async (req, res) => {
+  try {
+    const { name, password, skills, credentials } = req.body;
+    const email = normalizeEmail(req.body?.email);
+    const role = req.body?.account_type === "citizen" ? "citizen" : "volunteer";
+
+    if (!EMAIL_RE.test(email)) return res.status(400).json({ error: messages.renderMessage("auth.email.required") });
+    if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: "Password must be at least 8 characters" });
+    }
+    if (role === "volunteer" && skills !== undefined &&
+        (!Array.isArray(skills) || skills.some((skill) => !["health", "fire_safety"].includes(skill)))) {
+      return res.status(400).json({ error: "skills must contain health and/or fire_safety" });
+    }
+
+    const user = await User.create({
+      name: name || email.split("@")[0],
+      email,
+      password: await bcrypt.hash(password, 10),
+      role,
+      skills: role === "volunteer" ? (skills?.length ? skills : ["health"]) : [],
+      credentials: role === "volunteer" && Array.isArray(credentials) ? credentials : [],
+      approval_status: role === "volunteer" ? "pending" : undefined,
+      is_active: true,
+      email_verified: false,
+      status: "unverified",
+    });
+
+    await sendVerificationEmail(user);
+    const tokens = await issueTokenPair(user);
+    return res.status(201).json({
+      ...tokens,
+      user: safeUser(user),
+      message: messages.renderMessage("auth.email.verification_sent"),
+    });
+  } catch (err) {
+    if (err.code === 11000) return res.status(409).json({ error: "Email is already registered" });
+    console.error("Register error:", err);
+    return res.status(503).json({ error: "Registration could not be completed" });
+  }
+});
+
+router.post("/login", loginLimiter, async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body?.email);
+    const { password } = req.body || {};
+    if (!email || !password) return res.status(400).json({ error: messages.renderMessage("auth.password.required") });
+
+    const user = await User.findOne({ email });
+    if (!user || !user.password || !(await bcrypt.compare(password, user.password))) {
+      return res.status(401).json({ error: messages.renderMessage("auth.credentials.invalid") });
+    }
+    if (user.is_active === false || user.status === "suspended") {
+      return res.status(403).json({ error: "This account is suspended. Contact QuickReach support." });
+    }
+
+    const tokens = await issueTokenPair(user);
+    return res.json({ ...tokens, user: safeUser(user), volunteer: safeUser(user) });
+  } catch (err) {
+    console.error("Login error:", err);
+    return res.status(503).json({ error: "Login is temporarily unavailable" });
+  }
+});
+
+router.post("/refresh", async (req, res) => {
+  const refreshToken = req.body?.refreshToken;
+  if (!refreshToken || typeof refreshToken !== "string") {
+    return res.status(400).json({ error: messages.renderMessage("auth.session.refresh_required") });
+  }
+  try {
+    const userId = await consumeRefreshToken(refreshToken);
+    if (!userId) return res.status(401).json({ error: "Invalid refresh token" });
+    const user = await User.findById(userId);
+    if (!user || user.is_active === false || user.status === "suspended") {
+      return res.status(401).json({ error: "Invalid refresh token" });
+    }
+    return res.json(await issueTokenPair(user));
+  } catch (err) {
+    console.error("Refresh token error:", err);
+    return res.status(503).json({ error: "Unable to refresh session" });
+  }
+});
+
+router.post("/logout", async (req, res) => {
+  const refreshToken = req.body?.refreshToken;
+  if (refreshToken && typeof refreshToken === "string") {
+    try {
+      await revokeRefreshToken(refreshToken);
+    } catch (err) {
+      console.error("Refresh token revocation error:", err);
+      return res.status(503).json({ error: "Unable to end session" });
+    }
+  }
+  return res.json({ success: true });
+});
+
+router.post("/verify-email", async (req, res) => {
+  try {
+    const user = await verifyEmail(req.body?.token);
+    if (!user) return res.status(400).json({ error: messages.renderMessage("auth.token.invalid") });
+    return res.json({ success: true, email_verified: true, user: safeUser(user) });
+  } catch (err) {
+    console.error("Email verification error:", err);
+    return res.status(503).json({ error: "Email verification is temporarily unavailable" });
+  }
+});
+
+router.post("/resend-verification", async (req, res) => {
+  try {
+    await requestResendVerification(req.body?.email);
+    return res.json({ message: messages.renderMessage("auth.email.verification_sent") });
+  } catch (err) {
+    console.error("Resend verification error:", err);
+    return res.json({ message: messages.renderMessage("auth.email.verification_sent") });
+  }
+});
+
+router.post("/forgot-password", async (req, res) => {
+  try {
+    await requestPasswordReset(req.body?.email, req.ip);
+  } catch (err) {
+    console.error("Password reset request error:", err);
+  }
+  return res.json({ message: messages.renderMessage("auth.password.reset_sent") });
+});
+
+router.post("/reset-password", async (req, res) => {
+  try {
+    const user = await resetPassword(req.body?.token, req.body?.password);
+    if (!user) return res.status(400).json({ error: messages.renderMessage("auth.token.invalid") });
+    return res.json({ success: true, message: "Password updated. Sign in again." });
+  } catch (err) {
+    return res.status(err.status || 503).json({ error: err.status ? err.message : "Password reset is temporarily unavailable" });
+  }
+});
+
+router.post("/activate", async (req, res) => {
+  try {
+    const user = await activateInvitation(req.body?.token, req.body?.password);
+    if (!user) return res.status(400).json({ error: messages.renderMessage("auth.token.invalid") });
+    return res.json({ success: true, user: safeUser(user) });
+  } catch (err) {
+    return res.status(err.status || 503).json({ error: err.status ? err.message : "Account activation is temporarily unavailable" });
+  }
+});
+
+router.get("/me", authMiddleware, async (req, res) => {
+  return res.json({ user: safeUser(req.user), volunteer: safeUser(req.user) });
+});
+
+router.patch("/change-password", authMiddleware, async (req, res) => {
+  try {
+    const { current_password: currentPassword, new_password: newPassword } = req.body || {};
+    if (!currentPassword || typeof newPassword !== "string") {
+      return res.status(400).json({ error: "current_password and new_password are required" });
+    }
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: "New password must be at least 8 characters" });
+    }
+    if (!req.user.password || !(await bcrypt.compare(currentPassword, req.user.password))) {
+      return res.status(401).json({ error: "Current password is incorrect" });
+    }
+    await User.findByIdAndUpdate(req.user._id, { password: await bcrypt.hash(newPassword, 10) });
+    await revokeAllUserRefreshTokens(req.user._id);
+    return res.json({ message: "Password updated. Sign in again." });
+  } catch (err) {
+    console.error("Change password error:", err);
+    return res.status(503).json({ error: "Password update is temporarily unavailable" });
+  }
+});
+
+router.get("/dev/email-preview", (req, res) => {
+  if (!["development", "test"].includes(process.env.NODE_ENV)) return res.sendStatus(404);
+  return res.json({ messages: getEmailPreviews().slice(-10) });
+});
+
+router.get("/dispatchers", authMiddleware, requireRoles("super_admin"), async (req, res) => {
+  const dispatchers = await User.find({ role: "dispatcher" })
+    .select("-password -push_subscriptions")
+    .sort({ created_at: -1 });
+  return res.json({ dispatchers });
+});
+
+module.exports = router;

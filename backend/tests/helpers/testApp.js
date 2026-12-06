@@ -11,6 +11,11 @@ const createUser = async (overrides = {}) => {
     password: "not-used-by-these-tests",
     role: "volunteer",
     approval_status: "approved",
+    approved_skills: ["health"],
+    skills: ["health"],
+    email_verified: true,
+    email_verified_at: new Date(),
+    status: "active",
     is_active: true,
     ...overrides,
   });

@@ -1,13 +1,17 @@
 const { Server } = require("socket.io");
 const { verifyUserFromToken } = require("../lib/auth");
-const { normalizeIncidentMessageRole } = require("../utils/normalize");
+const { normalizeRole } = require("../utils/normalize");
 const { maskPhone } = require("../utils/mask");
-const { Incident } = require("../models");
+const { Incident, Volunteer } = require("../models");
+const { haversineKm } = require("../utils/geo");
 
 let io = null;
 
 const TEAM_PRIVILEGED_ROOM = "team:privileged"; // dispatcher, admin — full data
 const TEAM_VOLUNTEER_ROOM = "team:volunteer"; // volunteer — masked data
+const SUPER_ADMIN_ROOM = "team:super-admin";
+const agencyRoom = (agencyId) => `agency:${agencyId}`;
+const volunteerRoom = (userId) => `volunteer:${userId}`;
 const incidentRoom = (incidentId) => `incident:${incidentId}`;
 
 const init = (server, allowedOrigins) => {
@@ -25,12 +29,18 @@ const init = (server, allowedOrigins) => {
     const user = token ? await verifyUserFromToken(token) : null;
 
     if (user) {
-      socket.user = { id: String(user._id), role: user.role };
-      const teamRole = normalizeIncidentMessageRole(user.role);
-      if (teamRole === "dispatcher") {
-        socket.join(TEAM_PRIVILEGED_ROOM);
+      socket.user = {
+        id: String(user._id),
+        role: user.role,
+        agency_id: user.agency_id ? String(user.agency_id) : null,
+      };
+      const teamRole = normalizeRole(user.role);
+      if (teamRole === "dispatcher" && user.agency_id) {
+        socket.join(agencyRoom(user.agency_id));
+      } else if (teamRole === "super_admin") {
+        socket.join(SUPER_ADMIN_ROOM);
       } else if (teamRole === "volunteer") {
-        socket.join(TEAM_VOLUNTEER_ROOM);
+        socket.join(volunteerRoom(user._id));
       }
       console.log(`Client connected: ${socket.id} (${user.role})`);
     } else {
@@ -47,26 +57,29 @@ const init = (server, allowedOrigins) => {
           return ack({ ok: false, error: "incidentId is required" });
         }
 
-        if (socket.user) {
-          socket.join(incidentRoom(incidentId));
-          return ack({ ok: true });
-        }
-
-        if (!incidentToken) {
-          return ack({ ok: false, error: "Incident token required" });
-        }
-
         try {
-          const incident = await Incident.findById(incidentId).select("access_token");
+          const incident = await Incident.findById(incidentId).select("access_token agency_id assigned_volunteer_id");
           if (!incident) {
             return ack({ ok: false, error: "Incident not found" });
           }
-          // Real token wins; legacy incidents (no access_token) fall back to ID comparison.
-          const valid = incident.access_token
-            ? String(incidentToken) === String(incident.access_token)
-            : String(incidentToken) === String(incidentId);
+          let valid = false;
+          if (!socket.user) {
+            valid = incident.access_token
+              ? String(incidentToken || "") === String(incident.access_token)
+              : String(incidentToken || "") === String(incidentId);
+          } else if (normalizeRole(socket.user.role) === "super_admin") {
+            valid = true;
+          } else if (normalizeRole(socket.user.role) === "dispatcher") {
+            valid = String(socket.user.agency_id || "") === String(incident.agency_id || "");
+          } else if (normalizeRole(socket.user.role) === "volunteer") {
+            valid = String(socket.user.id) === String(incident.assigned_volunteer_id || "");
+          } else if (normalizeRole(socket.user.role) === "citizen") {
+            valid = incident.access_token
+              ? String(incidentToken || "") === String(incident.access_token)
+              : String(incidentToken || "") === String(incidentId);
+          }
           if (!valid) {
-            return ack({ ok: false, error: "Invalid incident token" });
+            return ack({ ok: false, error: "You do not have access to this incident" });
           }
         } catch {
           return ack({ ok: false, error: "Invalid incident id" });
@@ -97,25 +110,54 @@ const getIO = () => {
 // (dispatcher/admin, full data) vs volunteer (masked) rooms, and optionally
 // also to the specific incident's room (so the citizen who owns it gets the
 // update too — same access-token trust model as the REST endpoints).
+const eligibleVolunteerRooms = async (incident) => {
+  const type = String(incident?.type || "").toLowerCase();
+  const requiredSkill = ["fire", "fire & rescue"].includes(type) ? "fire_safety" : "health";
+  if (["police", "crime", "threat", "crime or threat"].includes(type)) return [];
+  const volunteers = await Volunteer.find({
+    role: "volunteer",
+    email_verified: true,
+    approval_status: "approved",
+    is_online: true,
+    skills: requiredSkill,
+  }).select("_id lat lng").lean();
+  return volunteers
+    .filter((volunteer) => {
+      if (volunteer.lat == null || volunteer.lng == null) return false;
+      return haversineKm(Number(incident.lat), Number(incident.lng), Number(volunteer.lat), Number(volunteer.lng)) <= 10;
+    })
+    .map((volunteer) => volunteerRoom(volunteer._id));
+};
+
 const emitIncidentEvent = (eventName, incident, { incidentId } = {}) => {
   const ioInstance = getIO();
   const maskedIncident = incident
     ? { ...incident, reporter_phone: maskPhone(incident.reporter_phone) }
     : incident;
 
-  ioInstance.to(TEAM_PRIVILEGED_ROOM).emit(eventName, incident);
-  ioInstance.to(TEAM_VOLUNTEER_ROOM).emit(eventName, maskedIncident);
+  if (incident?.agency_id) {
+    ioInstance.to(agencyRoom(incident.agency_id)).emit(eventName, incident);
+  } else {
+    ioInstance.to(TEAM_PRIVILEGED_ROOM).emit(eventName, incident);
+  }
+  ioInstance.to(SUPER_ADMIN_ROOM).emit(eventName, incident);
 
   if (incidentId) {
     ioInstance.to(incidentRoom(incidentId)).emit(eventName, incident);
+  }
+  if (eventName === "new-incident" && incident) {
+    eligibleVolunteerRooms(incident)
+      .then((rooms) => { if (rooms.length) ioInstance.to(rooms).emit(eventName, maskedIncident); })
+      .catch((err) => console.error("Volunteer socket targeting failed:", err.message));
   }
 };
 
 const emitToTeam = (eventName, payload) => {
   const ioInstance = getIO();
-  ioInstance
-    .to([TEAM_PRIVILEGED_ROOM, TEAM_VOLUNTEER_ROOM])
-    .emit(eventName, payload);
+  if (payload?.agency_id) {
+    ioInstance.to(agencyRoom(payload.agency_id)).emit(eventName, payload);
+  }
+  ioInstance.to(SUPER_ADMIN_ROOM).emit(eventName, payload);
 };
 
 const emitToIncident = (incidentId, eventName, payload) => {
@@ -125,9 +167,12 @@ const emitToIncident = (incidentId, eventName, payload) => {
 
 const emitToTeamAndIncident = (incidentId, eventName, payload) => {
   const ioInstance = getIO();
-  ioInstance
-    .to([TEAM_PRIVILEGED_ROOM, TEAM_VOLUNTEER_ROOM, incidentRoom(incidentId)])
-    .emit(eventName, payload);
+  ioInstance.to(incidentRoom(incidentId)).emit(eventName, payload);
+  Incident.findById(incidentId).select("agency_id").lean().then((incident) => {
+    const room = incident?.agency_id ? agencyRoom(incident.agency_id) : TEAM_PRIVILEGED_ROOM;
+    ioInstance.to(room).emit(eventName, payload);
+    ioInstance.to(SUPER_ADMIN_ROOM).emit(eventName, payload);
+  }).catch((err) => console.error("Scoped socket event lookup failed:", err.message));
 };
 module.exports = {
   init,
@@ -138,5 +183,8 @@ module.exports = {
   emitToTeamAndIncident,
   TEAM_PRIVILEGED_ROOM,
   TEAM_VOLUNTEER_ROOM,
+  SUPER_ADMIN_ROOM,
+  agencyRoom,
+  volunteerRoom,
   incidentRoom,
 };

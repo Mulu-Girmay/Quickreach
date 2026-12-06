@@ -1,5 +1,5 @@
 const express = require("express");
-const { Incident, Message } = require("../models");
+const { Incident, Message, IncidentEvent } = require("../models");
 const { requireIncidentAccess } = require("../middleware/incidentAccess");
 const { normalizeIncidentMessageRole } = require("../utils/normalize");
 const { emitToTeamAndIncident, emitToTeam } = require("../sockets/io");
@@ -51,6 +51,14 @@ router.post("/", requireIncidentAccess, async (req, res) => {
       incident_id,
       sender: requestedSender,
       message,
+      agency_id: incident.agency_id || null,
+    });
+    await IncidentEvent.create({
+      incident_id,
+      type: "incident.message_sent",
+      actor_id: req.user?._id || null,
+      actor_role: actorRole,
+      data: { message_id: newMessage._id },
     });
 
     // Emit only to the team rooms + the specific incident room,

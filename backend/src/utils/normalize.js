@@ -1,8 +1,12 @@
-const normalizeRole = (value) => String(value || "").toLowerCase();
+const normalizeRole = (value) => {
+  const role = String(value || "").trim().toLowerCase();
+  return role === "admin" ? "super_admin" : role;
+};
 
 const normalizeIncidentMessageRole = (value) => {
-  const role = normalizeRole(value);
-  if (role === "admin") return "dispatcher";
+  const rawRole = String(value || "").trim().toLowerCase();
+  if (rawRole === "admin") return "dispatcher";
+  const role = normalizeRole(rawRole);
   if (["citizen", "volunteer", "dispatcher"].includes(role)) return role;
   return null;
 };

@@ -1,9 +1,9 @@
-const { Volunteer } = require("../models");
+const { Volunteer, Incident } = require("../models");
 const { sendPushNotification } = require("../lib/push");
 const { haversineKm } = require("../utils/geo");
-const { normalizeIncidentMessageRole } = require("../utils/normalize");
+const { normalizeRole } = require("../utils/normalize");
 
-const EMERGENCY_TEAM_ROLES = ["volunteer", "dispatcher", "admin"];
+const EMERGENCY_TEAM_ROLES = ["volunteer", "dispatcher", "super_admin"];
 
 // Default radius for "nearby" volunteer notifications. Dispatchers/admins
 // always get notified regardless of distance — they're managing the whole
@@ -46,25 +46,38 @@ const emitPushToEmergencyTeam = async (
     "push_subscriptions.0": { $exists: true },
   }).lean();
 
+  const incidentId = payload?.data?.incidentId;
+  const incident = incidentId ? await Incident.findById(incidentId).select("type agency_id").lean() : null;
+  const incidentType = String(incident?.type || "").toLowerCase();
+  const isPoliceIncident = ["police", "crime", "threat", "crime or threat"].includes(incidentType);
+  const requiredSkill = ["fire", "fire & rescue"].includes(incidentType) ? "fire_safety" : "health";
+
   const hasIncidentLocation =
     incidentLocation &&
     Number.isFinite(Number(incidentLocation.lat)) &&
     Number.isFinite(Number(incidentLocation.lng));
 
   const targetRecipients = recipients.filter((recipient) => {
-    const role = normalizeIncidentMessageRole(recipient.role);
-    if (role === "dispatcher") return true; // dispatcher/admin: always notified
+    const role = normalizeRole(recipient.role);
+    if (role === "super_admin") return true;
+    if (role === "dispatcher") {
+      return incident?.agency_id
+        ? String(recipient.agency_id || "") === String(incident.agency_id)
+        : !recipient.agency_id;
+    }
+
+    if (isPoliceIncident || !recipient.email_verified ||
+        recipient.approval_status !== "approved" || !recipient.is_online ||
+        !recipient.approved_skills?.includes(requiredSkill)) return false;
 
     if (!hasIncidentLocation) return true; // no incident location given: don't filter
 
-    if (recipient.lat == null || recipient.lng == null) {
-      return true; // unknown volunteer location: don't silently drop them
-    }
+    if (recipient.lat == null || recipient.lng == null) return false;
 
     const volLat = Number(recipient.lat);
     const volLng = Number(recipient.lng);
     if (!Number.isFinite(volLat) || !Number.isFinite(volLng)) {
-      return true; // malformed location data: don't silently drop them
+      return false;
     }
 
     const distanceKm = haversineKm(

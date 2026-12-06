@@ -4,9 +4,15 @@ const redisClient = {
     redisData.set(key, value);
     return "OK";
   },
-  eval: async (_script, _keyCount, key) => {
+  sadd: async (key, value) => {
+    redisData.set(key, new Set([...(redisData.get(key) || []), value]));
+    return 1;
+  },
+  expire: async () => 1,
+  eval: async (_script, keyCount, key, indexKey) => {
     const value = redisData.get(key);
     redisData.delete(key);
+    if (keyCount > 1 && redisData.has(indexKey)) redisData.get(indexKey).delete(value);
     return value || null;
   },
 };
