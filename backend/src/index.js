@@ -11,6 +11,7 @@ const { startEscalationSweeper } = require("./modules/escalation/sweeper");
 const { startEscalationWorker } = require("./workers/escalationWorker");
 const { startIncidentIntakeWorker } = require("./workers/incidentIntakeWorker");
 const { startCanary } = require("./services/canary");
+const { configureRedisAdapter } = require("./sockets/io");
 
 const { app, server } = createApp();
 const PORT = require("./config/env").port;
@@ -19,6 +20,7 @@ const startServer = async () => {
   try {
     await connectDB();
     await initRedis();
+    await configureRedisAdapter();
     startEmailWorker();
     startEscalationSweeper();
     startCanary();

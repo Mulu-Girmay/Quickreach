@@ -35,11 +35,11 @@ QuickReach is an emergency incident reporting and dispatch platform built for lo
 
 ### What's real vs. what's still a demo
 
-- **Real-time ambulance/volunteer tracking on the map** — 🟡 the web app receives real volunteer GPS coordinates server-side, but the on-screen "ambulance approaching" animation on both the citizen and dispatcher views is still a scripted client-side animation, not wired to that real data yet.
+- **Real-time ambulance/volunteer tracking on the map** — 🟡 the backend exposes reporter-token-protected responder position and ETA estimates and streams location events; the existing map animation still needs frontend wiring.
 - **IVR (voice) reporting** — 🟡 there's a UI component that simulates what an IVR call flow would look like for demo purposes; it doesn't place real calls or create real incidents.
 - **Video calls** — ✅ real. The video SOS feature embeds an actual Jitsi Meet video room per incident.
 - **Chat encryption** — ❌ not implemented. Chat runs over standard HTTPS/WSS transport encryption only, no end-to-end encryption layer.
-- **Automated triage scoring** — ❌ the schema has a `triage_score` field but nothing currently sets it.
+- **Automated triage scoring** — ✅ category, critical answers, keywords, duplicate count, and reporter history contribute to a 1–5 score; dispatchers can override it with a recorded reason.
 
 ---
 
@@ -102,13 +102,13 @@ The web dispatcher/volunteer clients authenticate their Socket.io connection wit
 | Feature | Status |
 |---|---|
 | Live incident dashboard (Socket.io push, not polling) | ✅ |
-| Incident status workflow: Pending → Dispatched → Resolved, enforced server-side (can't skip straight to Resolved) | ✅ |
+| Incident status workflow: Pending → Acknowledged → Dispatched → En route → On scene → Resolved, enforced server-side | ✅ |
 | Nearest-hospital recommendation with real distance/ETA math | ✅ |
 | Hospital capacity management (create/update via API) | ✅ |
 | Volunteer approval queue (approve/reject new volunteer registrations) | ✅ |
 | Analytics dashboard (incident trends, response times, hospital load) | ✅ |
-| Automated incident priority/triage scoring | ❌ field exists, never populated |
-| "Top reporters" leaderboard | 🟡 exists but worth reconsidering — ranks citizens by call frequency, which risks surfacing people in repeated crisis as a leaderboard |
+| Automated incident priority/triage scoring and dispatcher override | ✅ |
+| "Top reporters" leaderboard | Removed to protect people reporting repeated emergencies |
 
 ### For Volunteers 🚑
 
@@ -277,7 +277,7 @@ Socket.io connections authenticate via `socket.handshake.auth.token` (the same J
 
 ## 🗄️ Database Schema (MongoDB, via Mongoose)
 
-**Incident** — `type`, `lat`/`lng`, `status` (`Pending`/`Dispatched`/`Resolved`), `reporter_phone`, `description`, `hospital_id`, `assigned_volunteer_id`/`assigned_volunteer_name`/`assigned_at`, `client_request_id` (idempotency key), `offline_created`, `notified_dispatched`, `triage_score` (unused), timestamps.
+**Incident** — `type`, `lat`/`lng`, the enforced response `status`, `reporter_phone`, `description`, agency/facility references, volunteer assignment and responder position, triage answers and score/override, duplicate merge references, `client_request_id` (idempotency key), cancellation and outcome data, timestamps.
 
 **Volunteer** — `name`, `email`, `password` (hashed), `role` (`citizen`/`volunteer`/`dispatcher`/`admin`), `approval_status` (`pending`/`approved`/`rejected`), `is_online`, `lat`/`lng`, `push_subscriptions`, timestamps.
 
@@ -299,18 +299,17 @@ Socket.io connections authenticate via `socket.handshake.auth.token` (the same J
 
 ## 🧪 Testing
 
-There is currently no automated test suite in this repository. Testing so far has been manual and ad-hoc. Adding coverage for incident creation, the status-transition rules, and the USSD state machine is a priority — see Known Limitations.
+The backend uses Jest, Supertest, and mongodb-memory-server for incident lifecycle, role-scope, and USSD tests. Run it with `npm test --prefix backend` (local MongoMemoryServer needs permission to bind a loopback port).
 
 ---
 
 ## ⚠️ Known Limitations
 
-- No automated tests.
+- The current map UI still needs wiring to the real responder tracking endpoint and Socket.IO location events.
 - Mobile app has no real-time connection to the backend; incident status only updates on manual pull-to-refresh.
-- Ambulance/responder map animations are not yet driven by real volunteer GPS, despite that data now being available server-side.
+- Estimated responder ETA is a straight-line approximation, not a routing-provider ETA.
 - No chat encryption beyond standard transport-layer HTTPS/WSS.
-- `triage_score` field exists but nothing populates it.
-- No automatic escalation if an incident goes unacknowledged — this currently only logs to the server console.
+- Duplicate merge and cancellation flows are implemented server-side; their citizen and dispatcher UI flows still need review.
 - Hospital capacity data has no freshness indicator; a dispatcher has no way to tell if `available_beds` is current or stale.
 
 ---

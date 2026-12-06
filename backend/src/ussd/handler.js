@@ -6,7 +6,9 @@ const {
 } = require("./sessionManager");
 const { Incident, IncidentEvent } = require("../models");
 const { findNearestHospital } = require("../services/hospitalRecommendation");
-const { routeToAgency } = require("../modules/agencies/coverage");
+const { routeToAgency, getSettings } = require("../modules/agencies/coverage");
+const { haversineKm } = require("../utils/geo");
+const { computeTriageScore: scoreIncident } = require("../modules/incidents/triage");
 const crypto = require("crypto");
 
 const ussdHandler = async (req, res) => {
@@ -158,20 +160,25 @@ Choose Location:
 };
 
 async function triggerEmergency(data, phone, sessionId = null, source = null) {
-  if (data?.client_request_id) {
-    const existingClientIncident = await Incident.findOne({
-      client_request_id: data.client_request_id,
-    });
+  const clientRequestId = data?.client_request_id || (sessionId ? `ussd-${sessionId}` : crypto.randomUUID());
+  if (clientRequestId) {
+    const existingClientIncident = await Incident.findOne({ $or: [
+      { client_request_id: clientRequestId },
+      { duplicate_request_ids: clientRequestId },
+    ] });
 
     if (existingClientIncident) {
+      const isMergedReport = (existingClientIncident.duplicate_request_ids || []).includes(clientRequestId);
+      const duplicateToken = isMergedReport ? crypto.randomBytes(32).toString("hex") : existingClientIncident.access_token;
+      if (isMergedReport) await Incident.updateOne({ _id: existingClientIncident._id }, { $addToSet: { access_token_hashes: crypto.createHash("sha256").update(duplicateToken).digest("hex") } });
       console.log(
-        `[IDEMPOTENCY] Re-returning incident for client request ${data.client_request_id}`,
+        `[IDEMPOTENCY] Re-returning incident for client request ${clientRequestId}`,
       );
       return {
         incidentId: existingClientIncident._id,
         incident: existingClientIncident,
         nearestFacility: "Processing...",
-        incident_access_token: existingClientIncident.access_token,
+        incident_access_token: duplicateToken,
         created: false,
       };
     }
@@ -208,6 +215,39 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
     const location = coords[data.locationName] || coords["Detected"];
     lat = location.lat;
     lng = location.lng;
+  }
+
+  if (clientRequestId) {
+    const settings = await getSettings();
+    const duplicateWindowMs = Number(settings.timers?.duplicateWindowSeconds || 300) * 1000;
+    const duplicateRadiusKm = Number(settings.radii?.duplicateMeters || 200) / 1000;
+    const since = new Date(Date.now() - duplicateWindowMs);
+    const latRange = duplicateRadiusKm / 111.32;
+    const lngRange = duplicateRadiusKm / (111.32 * Math.max(0.1, Math.cos((Number(lat) * Math.PI) / 180)));
+    const nearby = await Incident.find({
+      type: data.type,
+      is_canary: { $ne: true },
+      status: { $in: ["Pending", "Acknowledged", "Dispatched", "En route", "On scene"] },
+      created_at: { $gte: since },
+      lat: { $gte: Number(lat) - latRange, $lte: Number(lat) + latRange },
+      lng: { $gte: Number(lng) - lngRange, $lte: Number(lng) + lngRange },
+    }).sort({ created_at: -1 }).limit(20);
+    const duplicate = nearby.find((item) => haversineKm(Number(lat), Number(lng), item.lat, item.lng) <= duplicateRadiusKm);
+    if (duplicate) {
+      const duplicateToken = crypto.randomBytes(32).toString("hex");
+      await Incident.findByIdAndUpdate(duplicate._id, {
+        $addToSet: {
+          duplicate_request_ids: clientRequestId,
+          access_token_hashes: crypto.createHash("sha256").update(duplicateToken).digest("hex"),
+        },
+        $inc: { duplicate_count: 1 },
+        $set: { updated_at: new Date() },
+      });
+      const score = scoreIncident({ type: duplicate.type, description: duplicate.description, answers: duplicate.triage_answers, duplicateCount: Number(duplicate.duplicate_count || 0) + 1 });
+      const updated = await Incident.findByIdAndUpdate(duplicate._id, { $set: { triage_score: score } }, { new: true });
+      await IncidentEvent.create({ incident_id: duplicate._id, type: "incident.duplicate_merged", actor_role: "citizen", data: { request_id: clientRequestId, within_meters: duplicateRadiusKm * 1000 } });
+      return { incidentId: updated._id, incident: updated, nearestFacility: "Processing...", incident_access_token: duplicateToken, created: false, duplicate: true };
+    }
   }
 
   let hospitalId = null;
@@ -259,6 +299,10 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
       : trimmedPhone;
 
   const accessToken = crypto.randomBytes(32).toString("hex");
+  const reporterDigits = String(phone || "").replace(/\D/g, "").slice(-8);
+  const reporterHistoryCount = reporterDigits.length >= 6
+    ? await Incident.countDocuments({ reporter_phone: { $regex: reporterDigits }, is_canary: { $ne: true } })
+    : 0;
 
   let incident;
   try {
@@ -279,13 +323,17 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
     client_created_at: data.client_created_at
       ? new Date(data.client_created_at)
       : undefined,
-    client_request_id: data.client_request_id || undefined,
+    client_request_id: clientRequestId,
     access_token: accessToken,
-    triage_score: computeTriageScore(data.type, data.description),
+    triage_score: computeTriageScore(data.type, data.description, data.triage_answers || {}, 0, reporterHistoryCount),
+    triage_answers: data.triage_answers || {},
+    duplicate_request_ids: [],
+    duplicate_count: 0,
+    cancel_window_ends_at: new Date(Date.now() + Number((await getSettings()).timers?.citizenCancelWindowSeconds || 5) * 1000),
     });
   } catch (error) {
-    if (error?.code === 11000 && data?.client_request_id) {
-      const existing = await Incident.findOne({ client_request_id: data.client_request_id });
+    if (error?.code === 11000 && clientRequestId) {
+      const existing = await Incident.findOne({ $or: [{ client_request_id: clientRequestId }, { duplicate_request_ids: clientRequestId }] });
       if (existing) return { incidentId: existing._id, incident: existing, nearestFacility: "Processing...", incident_access_token: existing.access_token, created: false };
     }
     throw error;
@@ -318,17 +366,8 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
 }
 
 // Keyword-based triage scorer. Returns 1–5 (5 = most critical).
-function computeTriageScore(type, description) {
-  const text = `${type || ""} ${description || ""}`.toLowerCase();
-  const critical = ["unconscious", "not breathing", "cardiac", "heart attack", "stroke", "severe bleeding", "choking"];
-  const high = ["bleeding", "fire", "trapped", "fracture", "broken", "chest pain", "difficulty breathing"];
-  const medium = ["accident", "injury", "fall", "burn", "police", "security"];
-  if (critical.some((k) => text.includes(k))) return 5;
-  if (high.some((k) => text.includes(k))) return 4;
-  if (medium.some((k) => text.includes(k))) return 3;
-  if (type === "Medical") return 3;
-  if (type === "Fire") return 4;
-  return 2;
+function computeTriageScore(type, description, answers = {}, duplicateCount = 0, reporterHistoryCount = 0) {
+  return scoreIncident({ type, description, answers, duplicateCount, reporterHistoryCount });
 }
 
 module.exports = { ussdHandler, triggerEmergency, computeTriageScore };

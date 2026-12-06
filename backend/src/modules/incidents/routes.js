@@ -1,7 +1,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const mongoose = require("mongoose");
-const { Incident, Message, IncidentEvent, Agency } = require("../../models");
+const { Incident, Message, IncidentEvent, Agency, AuditLog, Volunteer } = require("../../models");
 const { triggerEmergency } = require("../../ussd/handler");
 const { sendSMS } = require("../../lib/sms");
 const { authMiddleware } = require("../../lib/auth");
@@ -12,7 +12,7 @@ const {
 } = require("../../services/hospitalRecommendation");
 const { buildIncidentTimeline } = require("../../services/incidentTimeline");
 const { emitPushToEmergencyTeam } = require("../../services/pushFanout");
-const { emitIncidentEvent, emitToTeamAndIncident } = require("../../sockets/io");
+const { emitIncidentEvent, emitToTeamAndIncident, emitToIncident, emitToTeam } = require("../../sockets/io");
 const { normalizeIncidentMessageRole, normalizeRole } = require("../../utils/normalize");
 const { maskPhone } = require("../../utils/mask");
 const { incidentCreationLimiter } = require("../../middleware/ratelimit");
@@ -40,6 +40,7 @@ router.post("/public", incidentCreationLimiter, async (req, res) => {
       client_created_at,
       location_source,
       location_accuracy,
+      triage_answers,
     } = req.body;
     if (!type || typeof type !== "string") {
       return res.status(400).json({ error: "Incident type is required" });
@@ -53,7 +54,7 @@ router.post("/public", incidentCreationLimiter, async (req, res) => {
 
     if (mongoose.connection.readyState !== 1) {
       try {
-        const queuedId = await enqueueIncidentIntake({ type, lat: Number(lat), lng: Number(lng), reporter_phone, description, source: source || "web", offline_created, client_created_at, location_source, location_accuracy, client_request_id: requestId });
+        const queuedId = await enqueueIncidentIntake({ type, lat: Number(lat), lng: Number(lng), reporter_phone, description, source: source || "web", offline_created, client_created_at, location_source, location_accuracy, triage_answers, client_request_id: requestId });
         return res.status(202).json({ queued: true, client_request_id: queuedId, message: "Your request is safely queued and will be processed when the service reconnects." });
       } catch {
         return res.status(503).json({ error: "Incident service is temporarily unavailable. Please retry shortly.", retryable: true });
@@ -82,6 +83,7 @@ router.post("/public", incidentCreationLimiter, async (req, res) => {
         client_request_id: requestId,
         location_source,
         location_accuracy,
+        triage_answers,
       },
       reporter_phone,
       null,
@@ -129,7 +131,11 @@ router.post("/public", incidentCreationLimiter, async (req, res) => {
         },
       },
     );
-    res.json({ ...result, client_request_id: requestId });
+    const response = { ...result, client_request_id: requestId };
+    if (result.duplicate && response.incident) {
+      response.incident = { ...response.incident.toObject(), reporter_phone: maskPhone(response.incident.reporter_phone) };
+    }
+    res.json(response);
   } catch (err) {
     const mongoUnavailable = mongoose.connection.readyState !== 1 || ["MongoServerSelectionError", "MongooseServerSelectionError"].includes(err.name) || ["ECONNRESET", "ETIMEDOUT"].includes(err.code);
     if (mongoUnavailable && req.body?.reporter_phone) {
@@ -171,7 +177,7 @@ router.get(
           ],
         };
       }
-      let incidents = await Incident.find(query).sort({ created_at: -1 }).lean();
+      let incidents = await Incident.find(query).sort({ triage_score: -1, created_at: 1 }).lean();
 
       if (role === "volunteer") {
         incidents = incidents.filter((incident) => {
@@ -204,7 +210,9 @@ router.get("/:id", requireIncidentAccess, async (req, res) => {
     if (!incident) {
       return res.status(404).json({ error: "Incident not found" });
     }
-    res.json({ incident });
+    const responseIncident = incident.toObject ? incident.toObject() : incident;
+    if (!req.user || normalizeRole(req.user.role) === "citizen") responseIncident.reporter_phone = maskPhone(responseIncident.reporter_phone);
+    res.json({ incident: responseIncident });
   } catch (err) {
     console.error("Fetch incident error:", err);
     res.status(500).json({ error: "Failed to fetch incident" });
@@ -216,6 +224,82 @@ router.get("/:id/events", requireIncidentAccess, async (req, res) => {
   if (Number.isNaN(since.getTime())) return res.status(400).json({ error: "since must be a valid date" });
   const events = await IncidentEvent.find({ incident_id: req.params.id, at: { $gt: since } }).sort({ at: 1 }).limit(500).lean();
   return res.json({ events });
+});
+
+router.get("/:id/responder", requireIncidentAccess, async (req, res) => {
+  if (req.user && normalizeRole(req.user.role) !== "citizen") {
+    return res.status(403).json({ error: "Responder tracking is available to the incident reporter" });
+  }
+  if (!req.headers["x-incident-token"]) return res.status(401).json({ error: "Incident token required" });
+  const incident = await Incident.findById(req.params.id).select("status assigned_volunteer_id assigned_volunteer_name responder_lat responder_lng responder_location_updated_at lat lng").lean();
+  if (!incident) return res.status(404).json({ error: "Incident not found" });
+  if (!incident.assigned_volunteer_id) return res.json({ responder: null, status: incident.status });
+  const volunteer = await Volunteer.findById(incident.assigned_volunteer_id).select("lat lng last_active").lean();
+  const lat = volunteer?.lat ?? incident.responder_lat;
+  const lng = volunteer?.lng ?? incident.responder_lng;
+  const distanceKm = Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))
+    ? haversineKm(incident.lat, incident.lng, Number(lat), Number(lng))
+    : null;
+  return res.json({
+    status: incident.status,
+    responder: {
+      name: incident.assigned_volunteer_name,
+      lat: lat ?? null,
+      lng: lng ?? null,
+      updated_at: incident.responder_location_updated_at || volunteer?.last_active || null,
+      distance_km: distanceKm,
+      estimated_eta_minutes: distanceKm == null ? null : Math.max(1, Math.ceil(distanceKm * 3)),
+    },
+  });
+});
+
+router.post("/:id/cancel", requireIncidentAccess, async (req, res) => {
+  const incident = await Incident.findById(req.params.id);
+  if (!incident) return res.status(404).json({ error: "Incident not found" });
+  const role = normalizeRole(req.user?.role);
+  const isDispatcher = role === "dispatcher";
+  const isReporter = Boolean(req.headers["x-incident-token"]) || role === "citizen";
+  if (isDispatcher && String(incident.agency_id || "") !== String(req.user.agency_id || "")) return res.status(403).json({ error: "This dispatcher can only manage their agency's incidents" });
+  if (!isDispatcher && !isReporter) return res.status(403).json({ error: "Only the reporter or agency dispatcher can cancel this incident" });
+  if (["Resolved", "Cancelled", "False alarm"].includes(incident.status)) return res.status(409).json({ error: "This incident is already closed" });
+  const reason = String(req.body?.reason || "no_longer_needed");
+  if (!isDispatcher && !["no_longer_needed", "false_alarm"].includes(reason)) return res.status(400).json({ error: "reason must be no_longer_needed or false_alarm" });
+  const now = new Date();
+  if (isDispatcher) {
+    if (reason !== "false_alarm" || !String(req.body?.note || "").trim()) return res.status(400).json({ error: "Dispatchers must provide a false alarm reason" });
+    incident.status = "False alarm";
+    incident.cancel_reason = String(req.body.note).trim();
+  } else if (reason === "false_alarm" && now > new Date(incident.cancel_window_ends_at || new Date(incident.created_at).getTime() + 5000)) {
+    incident.citizen_cancel_requested_at = now;
+    incident.cancel_reason = "Reporter requested false alarm review";
+  } else {
+    incident.status = "Cancelled";
+    incident.cancel_reason = reason === "false_alarm" ? "Reporter cancelled within the 5-second window" : "No longer needed";
+  }
+  incident.updated_at = now;
+  await incident.save();
+  await IncidentEvent.create({ incident_id: incident._id, type: isDispatcher ? "incident.false_alarm_confirmed" : incident.citizen_cancel_requested_at ? "incident.false_alarm_requested" : "incident.cancelled", actor_id: req.user?._id || null, actor_role: isDispatcher ? "dispatcher" : "citizen", data: { reason, within_cancel_window: now <= new Date(incident.cancel_window_ends_at || new Date(incident.created_at).getTime() + 5000), note: isDispatcher ? String(req.body.note).trim() : null } });
+  if (["Cancelled", "False alarm"].includes(incident.status)) await cancelEscalations(incident._id);
+  emitIncidentEvent(incident.citizen_cancel_requested_at ? "incident-false-alarm-requested" : "incident-updated", incident, { incidentId: incident._id });
+  return res.json({ incident, review_requested: Boolean(incident.citizen_cancel_requested_at) });
+});
+
+router.patch("/:id/triage", authMiddleware, requireRoles("dispatcher"), async (req, res) => {
+  const score = Number(req.body?.score);
+  const reason = String(req.body?.reason || "").trim();
+  if (!Number.isInteger(score) || score < 1 || score > 5 || !reason) return res.status(400).json({ error: "score from 1 to 5 and a reason are required" });
+  const incident = await Incident.findById(req.params.id);
+  if (!incident) return res.status(404).json({ error: "Incident not found" });
+  if (String(incident.agency_id || "") !== String(req.user.agency_id || "")) return res.status(403).json({ error: "This dispatcher can only manage their agency's incidents" });
+  const before = { triage_score: incident.triage_score, score_override: incident.score_override };
+  incident.triage_score = score;
+  incident.score_override = { score, reason, actor_id: req.user._id, at: new Date() };
+  incident.updated_at = new Date();
+  await incident.save();
+  await IncidentEvent.create({ incident_id: incident._id, type: "incident.triage_overridden", actor_id: req.user._id, actor_role: "dispatcher", data: { score, reason } });
+  await AuditLog.create({ actor_id: req.user._id, action: "incident.triage_overridden", target_type: "Incident", target_id: String(incident._id), before, after: { triage_score: score, score_override: incident.score_override } });
+  emitIncidentEvent("incident-updated", incident, { incidentId: incident._id });
+  return res.json({ incident });
 });
 
 router.post("/:id/location", requireIncidentAccess, async (req, res) => {
@@ -239,12 +323,24 @@ router.post("/:id/acknowledge", authMiddleware, requireRoles("dispatcher"), asyn
 
 router.patch("/:id/progress", authMiddleware, requireRoles("volunteer"), async (req, res) => {
   const progress = String(req.body?.progress || "");
-  if (!["accepted", "en_route", "on_scene", "cannot_reach"].includes(progress)) return res.status(400).json({ error: "Invalid progress value" });
+  if (!["accepted", "en_route", "on_scene", "done", "cannot_reach"].includes(progress)) return res.status(400).json({ error: "Invalid progress value" });
+  if (progress === "cannot_reach") {
+    const incident = await Incident.findOneAndUpdate({ _id: req.params.id, assigned_volunteer_id: req.user._id }, { $set: { assigned_volunteer_id: null, assigned_volunteer_name: null, assigned_at: null, volunteer_accepted_at: null, volunteer_progress: null, status: "Pending", updated_at: new Date() }, $addToSet: { responder_declined_ids: req.user._id }, $pull: { volunteer_steps_fired: { $in: [4, 5, 6] } } }, { new: true });
+    if (!incident) return res.status(404).json({ error: "Assigned incident not found" });
+    await IncidentEvent.create({ incident_id: incident._id, type: "volunteer.cannot_reach", actor_id: req.user._id, actor_role: "volunteer", data: { reason: req.body?.reason || null } });
+    emitIncidentEvent("incident-updated", incident, { incidentId: incident._id });
+    return res.json({ incident });
+  }
   const incident = await Incident.findOne({ _id: req.params.id, assigned_volunteer_id: req.user._id });
   if (!incident) return res.status(404).json({ error: "Assigned incident not found" });
+  const progressTransitions = { accepted: ["Dispatched"], en_route: ["Dispatched"], on_scene: ["En route"], done: ["On scene"] };
+  if (progress !== "accepted" && !progressTransitions[progress]?.includes(incident.status)) {
+    return res.status(409).json({ error: `Progress ${progress} cannot follow ${incident.status}` });
+  }
   incident.volunteer_progress = progress;
   if (progress === "en_route") { incident.status = "En route"; incident.en_route_at = new Date(); }
   if (progress === "on_scene") incident.status = "On scene";
+  if (progress === "done") { incident.status = "Resolved"; incident.outcome = req.body?.outcome || "treated"; incident.outcome_note = req.body?.note || "Responder marked the incident complete."; }
   incident.updated_at = new Date();
   await incident.save();
   await IncidentEvent.create({ incident_id: incident._id, type: `volunteer.${progress}`, actor_id: req.user._id, actor_role: "volunteer" });
@@ -264,7 +360,12 @@ router.post("/:id/responder-location", authMiddleware, requireRoles("volunteer")
   if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) return res.status(400).json({ error: "Valid lat and lng are required" });
   const incident = await Incident.findOneAndUpdate({ _id: req.params.id, assigned_volunteer_id: req.user._id }, { $set: { responder_lat: lat, responder_lng: lng, responder_location_updated_at: new Date() } }, { new: true });
   if (!incident) return res.status(404).json({ error: "Assigned incident not found" });
+  const updatedAt = incident.responder_location_updated_at;
+  await Volunteer.updateOne({ _id: req.user._id }, { $set: { lat, lng, last_active: updatedAt } });
   await IncidentEvent.create({ incident_id: incident._id, type: "volunteer.location_updated", actor_id: req.user._id, actor_role: "volunteer", data: { lat, lng } });
+  const locationEvent = { incidentId: String(incident._id), lat, lng, updated_at: updatedAt };
+  emitToIncident(incident._id, "responder-location", locationEvent);
+  emitToTeam("responder-location", { ...locationEvent, agency_id: incident.agency_id });
   return res.json({ updated: true });
 });
 
@@ -452,9 +553,14 @@ router.post(
 // Valid forward-only transitions. A dispatcher can't jump straight from
 // Pending to Resolved — an incident has to actually be Dispatched first.
 const VALID_STATUS_TRANSITIONS = {
-  Pending: ["Dispatched"],
-  Dispatched: ["Resolved"],
+  Pending: ["Acknowledged", "Dispatched", "Cancelled", "False alarm"],
+  Acknowledged: ["Dispatched", "Cancelled", "False alarm"],
+  Dispatched: ["En route", "Cancelled", "False alarm"],
+  "En route": ["On scene", "Resolved", "Cancelled", "False alarm"],
+  "On scene": ["Resolved", "False alarm"],
   Resolved: [],
+  Cancelled: [],
+  "False alarm": [],
 };
 
 router.patch(
@@ -474,6 +580,16 @@ router.patch(
         return res.status(403).json({ error: "This dispatcher can only update their agency's incidents" });
       }
 
+      if (status === "Resolved" && (!req.body?.outcome || !String(req.body?.note || "").trim())) {
+        return res.status(400).json({ error: "A resolution outcome and note are required" });
+      }
+      if (status === "False alarm" && !String(req.body?.reason || "").trim()) {
+        return res.status(400).json({ error: "A reason is required to confirm a false alarm" });
+      }
+      if (status === "Cancelled" && !String(req.body?.reason || "").trim()) {
+        return res.status(400).json({ error: "A cancellation reason is required" });
+      }
+
       const allowedNextStatuses =
         VALID_STATUS_TRANSITIONS[current.status] || [];
       if (!allowedNextStatuses.includes(status)) {
@@ -486,16 +602,19 @@ router.patch(
         });
       }
 
-      const incident = await Incident.findByIdAndUpdate(
-        id,
-        { status, updated_at: new Date() },
+      const incident = await Incident.findOneAndUpdate(
+        { _id: id, status: current.status, agency_id: req.user.agency_id },
+        { $set: { status, updated_at: new Date(), ...(status === "Acknowledged" ? { acknowledged_at: new Date(), acknowledged_by: req.user._id } : {}), ...(status === "Resolved" ? { outcome: req.body.outcome, outcome_note: String(req.body.note).trim() } : {}), ...(["False alarm", "Cancelled"].includes(status) ? { cancel_reason: String(req.body.reason || req.body.note).trim() } : {}) } },
         { new: true },
       );
       // ...rest unchanged
 
       if (!incident) {
-        return res.status(404).json({ error: "Incident not found" });
+        return res.status(409).json({ error: "Incident changed during this update. Refresh and try again." });
       }
+
+      if (status === "Acknowledged") await cancelEscalations(incident._id);
+      if (["Cancelled", "False alarm"].includes(status)) await cancelEscalations(incident._id);
 
       await IncidentEvent.create({
         incident_id: incident._id,

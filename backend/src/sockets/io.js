@@ -1,4 +1,7 @@
+const crypto = require("crypto");
 const { Server } = require("socket.io");
+const { createAdapter } = require("@socket.io/redis-adapter");
+const { getConnection, isRedisAvailable } = require("../lib/redis");
 const { verifyUserFromToken } = require("../lib/auth");
 const { normalizeRole } = require("../utils/normalize");
 const { maskPhone } = require("../utils/mask");
@@ -6,6 +9,8 @@ const { Incident, Volunteer } = require("../models");
 const { haversineKm } = require("../utils/geo");
 
 let io = null;
+let redisPublisher = null;
+let redisSubscriber = null;
 
 const TEAM_PRIVILEGED_ROOM = "team:privileged"; // dispatcher, admin — full data
 const TEAM_VOLUNTEER_ROOM = "team:volunteer"; // volunteer — masked data
@@ -58,14 +63,15 @@ const init = (server, allowedOrigins) => {
         }
 
         try {
-          const incident = await Incident.findById(incidentId).select("access_token agency_id assigned_volunteer_id");
+          const incident = await Incident.findById(incidentId).select("access_token access_token_hashes agency_id assigned_volunteer_id");
           if (!incident) {
             return ack({ ok: false, error: "Incident not found" });
           }
           let valid = false;
           if (!socket.user) {
+            const providedHash = crypto.createHash("sha256").update(String(incidentToken || "")).digest("hex");
             valid = incident.access_token
-              ? String(incidentToken || "") === String(incident.access_token)
+              ? String(incidentToken || "") === String(incident.access_token) || (incident.access_token_hashes || []).includes(providedHash)
               : String(incidentToken || "") === String(incidentId);
           } else if (normalizeRole(socket.user.role) === "super_admin") {
             valid = true;
@@ -74,8 +80,9 @@ const init = (server, allowedOrigins) => {
           } else if (normalizeRole(socket.user.role) === "volunteer") {
             valid = String(socket.user.id) === String(incident.assigned_volunteer_id || "");
           } else if (normalizeRole(socket.user.role) === "citizen") {
+            const providedHash = crypto.createHash("sha256").update(String(incidentToken || "")).digest("hex");
             valid = incident.access_token
-              ? String(incidentToken || "") === String(incident.access_token)
+              ? String(incidentToken || "") === String(incident.access_token) || (incident.access_token_hashes || []).includes(providedHash)
               : String(incidentToken || "") === String(incidentId);
           }
           if (!valid) {
@@ -105,6 +112,28 @@ const getIO = () => {
     );
   }
   return io;
+};
+
+const configureRedisAdapter = async () => {
+  if (!io || !isRedisAvailable()) return false;
+  if (redisPublisher && redisSubscriber) return true;
+  const connection = getConnection();
+  if (!connection) return false;
+  redisPublisher = connection.duplicate();
+  redisSubscriber = connection.duplicate();
+  try {
+    await Promise.all([redisPublisher.ping(), redisSubscriber.ping()]);
+    io.adapter(createAdapter(redisPublisher, redisSubscriber));
+    console.log("✅ Socket.IO Redis adapter enabled.");
+    return true;
+  } catch (error) {
+    redisPublisher.disconnect();
+    redisSubscriber.disconnect();
+    redisPublisher = null;
+    redisSubscriber = null;
+    console.warn("Socket.IO Redis adapter could not start:", error.message);
+    return false;
+  }
 };
 // Emit an event to the team, with different payloads for privileged
 // (dispatcher/admin, full data) vs volunteer (masked) rooms, and optionally
@@ -143,7 +172,7 @@ const emitIncidentEvent = (eventName, incident, { incidentId } = {}) => {
   ioInstance.to(SUPER_ADMIN_ROOM).emit(eventName, incident);
 
   if (incidentId) {
-    ioInstance.to(incidentRoom(incidentId)).emit(eventName, incident);
+    ioInstance.to(incidentRoom(incidentId)).emit(eventName, maskedIncident);
   }
   if (eventName === "new-incident" && incident) {
     eligibleVolunteerRooms(incident)
@@ -176,6 +205,7 @@ const emitToTeamAndIncident = (incidentId, eventName, payload) => {
 };
 module.exports = {
   init,
+  configureRedisAdapter,
   getIO,
   emitIncidentEvent,
   emitToTeam,

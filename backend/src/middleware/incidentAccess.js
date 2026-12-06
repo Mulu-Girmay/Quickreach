@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const { authMiddleware } = require("../lib/auth");
 const { normalizeRole } = require("../utils/normalize");
 const { Incident } = require("../models");
@@ -17,7 +18,7 @@ const requireIncidentAccess = async (req, res, next) => {
     return authMiddleware(req, res, () => {
       const role = normalizeRole(req.user?.role);
       if (role === "citizen") {
-        return validateIncidentToken(token, incidentId, res, next);
+        return validateIncidentToken(token, incidentId, req, res, next);
       }
       return checkRoleIncidentScope(role, req.user, incidentId, req.method, res, next);
     });
@@ -31,7 +32,7 @@ const requireIncidentAccess = async (req, res, next) => {
     return res.status(400).json({ error: "Incident id is required" });
   }
 
-  return validateIncidentToken(token, incidentId, res, next);
+  return validateIncidentToken(token, incidentId, req, res, next);
 };
 
 const checkRoleIncidentScope = async (role, user, incidentId, method, res, next) => {
@@ -65,20 +66,22 @@ const checkRoleIncidentScope = async (role, user, incidentId, method, res, next)
 
 // Validates the token against the stored access_token on the Incident document.
 // Falls back to comparing against _id for incidents created before this change.
-const validateIncidentToken = async (token, incidentId, res, next) => {
+const validateIncidentToken = async (token, incidentId, req, res, next) => {
   if (!token) return res.status(401).json({ error: "Incident token required" });
   try {
-    const incident = await Incident.findById(incidentId).select("access_token");
+    const incident = await Incident.findById(incidentId).select("access_token access_token_hashes");
     if (!incident) return res.status(404).json({ error: "Incident not found" });
 
     const storedToken = incident.access_token;
     // If the incident has a real token, require an exact match.
     // Legacy incidents (no access_token) fall back to ID comparison.
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
     const valid = storedToken
-      ? token === storedToken
+      ? token === storedToken || (incident.access_token_hashes || []).includes(tokenHash)
       : String(token) === String(incidentId);
 
     if (!valid) return res.status(403).json({ error: "Invalid incident token" });
+    req.duplicateReporterToken = Boolean((incident.access_token_hashes || []).includes(tokenHash));
     return next();
   } catch {
     return res.status(400).json({ error: "Invalid incident id" });

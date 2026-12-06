@@ -58,10 +58,20 @@ describe("Phase 0 safety net", () => {
       .send({ status: "Dispatched" });
     expect(dispatched.status).toBe(200);
 
+    const enRoute = await request(app)
+      .patch(`/api/incidents/${incidentId}/status`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ status: "En route" });
+    expect(enRoute.status).toBe(200);
+    const onScene = await request(app)
+      .patch(`/api/incidents/${incidentId}/status`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ status: "On scene" });
+    expect(onScene.status).toBe(200);
     const resolved = await request(app)
       .patch(`/api/incidents/${incidentId}/status`)
       .set("Authorization", `Bearer ${token}`)
-      .send({ status: "Resolved" });
+      .send({ status: "Resolved", outcome: "treated", note: "Patient checked by responder" });
     expect(resolved.status).toBe(200);
   });
 
