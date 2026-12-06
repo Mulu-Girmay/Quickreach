@@ -44,7 +44,9 @@ export function LoginPage() {
     const role = String(
       data?.user?.role || data?.volunteer?.role || "citizen",
     ).toLowerCase();
-    if (role === "dispatcher" || role === "admin") {
+    if (role === "super_admin" || role === "admin") {
+      navigate("/admin");
+    } else if (role === "dispatcher") {
       navigate("/dispatcher");
     } else if (role === "volunteer") {
       navigate("/volunteer");

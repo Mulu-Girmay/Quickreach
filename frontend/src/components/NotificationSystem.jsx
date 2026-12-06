@@ -75,7 +75,7 @@ export const NotificationProvider = ({ children }) => {
     setIsPushSupported(true);
 
     try {
-      const registration = await navigator.serviceWorker.register("/sw.js");
+      const registration = await navigator.serviceWorker.register("/service-worker.js");
       const subscription = await registration.pushManager.getSubscription();
       setIsPushEnabled(Boolean(subscription));
       if (subscription) {
@@ -117,7 +117,7 @@ export const NotificationProvider = ({ children }) => {
         return;
       }
 
-      const registration = await navigator.serviceWorker.register("/sw.js");
+      const registration = await navigator.serviceWorker.register("/service-worker.js");
       const { publicKey } = await apiFetch("/api/push/vapid-public-key", {
         auth: false,
       });

@@ -13,6 +13,9 @@ export const VolunteerLoginPage = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [credentials, setCredentials] = useState("");
+  const [skills, setSkills] = useState(["health"]);
   const [isSignUp, setIsSignUp] = useState(initialSignUp);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -24,6 +27,10 @@ export const VolunteerLoginPage = () => {
       alert("Please enter your name.");
       return;
     }
+    if (isSignUp && skills.length === 0) {
+      alert("Select at least one responder skill.");
+      return;
+    }
     setLoading(true);
     try {
       if (isSignUp) {
@@ -32,6 +39,9 @@ export const VolunteerLoginPage = () => {
           password,
           role: "volunteer",
           name: name.trim(),
+          phone: phone.trim(),
+          skills,
+          credentials: credentials.split(",").map((item) => item.trim()).filter(Boolean),
         });
         if (error) throw error;
         navigate("/volunteer");
@@ -74,6 +84,23 @@ export const VolunteerLoginPage = () => {
               />
             </div>
           )}
+          {isSignUp && <>
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase ml-1">Responder skills</label>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {[["health", "Health / first aid"], ["fire_safety", "Fire safety"]].map(([skill, label]) => <label key={skill} className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-3 text-sm text-slate-200"><input type="checkbox" checked={skills.includes(skill)} onChange={(event) => setSkills((current) => event.target.checked ? [...new Set([...current, skill])] : current.filter((item) => item !== skill))} />{label}</label>)}
+              </div>
+              <p className="mt-1 text-xs text-slate-500">A dispatcher must approve your skills before you can respond.</p>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase ml-1">Phone number</label>
+              <input type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} className="w-full rounded-xl bg-slate-800 p-3 text-white outline-none focus:ring-2 focus:ring-red-500" placeholder="+251…" />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-500 uppercase ml-1">Credentials or organization reference</label>
+              <input type="text" value={credentials} onChange={(event) => setCredentials(event.target.value)} className="w-full rounded-xl bg-slate-800 p-3 text-white outline-none focus:ring-2 focus:ring-red-500" placeholder="Certificate or reference (optional)" />
+            </div>
+          </>}
           <div>
             <label className="text-xs font-bold text-slate-500 uppercase ml-1">
               Email

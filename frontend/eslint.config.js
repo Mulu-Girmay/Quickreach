@@ -8,7 +8,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 const reactHooksRules = reactHooks.configs?.recommended?.rules ?? {}
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  globalIgnores(['dist', 'public/mockServiceWorker.js']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

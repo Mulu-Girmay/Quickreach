@@ -130,6 +130,24 @@ const inviteDispatcher = async ({ name, email, agencyId, createdBy }) => {
   return user;
 };
 
+const resendDispatcherInvite = async (user) => {
+  if (!user || user.role !== "dispatcher" || user.email_verified || user.status === "suspended") return false;
+  const agency = await Agency.findById(user.agency_id);
+  if (!agency) return false;
+  const token = createToken();
+  await putToken("invite", token, user._id, TOKEN_TTL.invite);
+  const link = `${frontendBaseUrl()}/activate?token=${encodeURIComponent(token)}`;
+  await queueTemplateEmail({
+    to: user.email,
+    name: user.name,
+    subjectKey: "email.invite.subject",
+    bodyKey: "email.invite.body",
+    link,
+    agency: agency.name,
+  });
+  return true;
+};
+
 const activateInvitation = async (token, password) => {
   if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
     const error = new Error("Password must be at least 8 characters");
@@ -160,5 +178,6 @@ module.exports = {
   requestPasswordReset,
   resetPassword,
   inviteDispatcher,
+  resendDispatcherInvite,
   activateInvitation,
 };

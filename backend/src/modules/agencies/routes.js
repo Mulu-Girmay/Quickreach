@@ -136,6 +136,10 @@ router.patch("/:agencyId", authMiddleware, requireRoles("super_admin"), async (r
     const agency = await Agency.findById(req.params.agencyId);
     if (!agency) return res.status(404).json({ error: "Agency not found" });
     const before = agency.toObject();
+    const reason = String(req.body?.reason || "").trim();
+    if (req.body?.status === "suspended" && !reason) {
+      return res.status(400).json({ error: "A reason is required to suspend an agency" });
+    }
     const allowed = ["name", "type", "contact_phone", "contact_email", "coverage", "verification_ref", "is_call_taker"];
     for (const field of allowed) if (req.body?.[field] !== undefined) agency[field] = req.body[field];
     if (req.body?.status !== undefined) {
@@ -145,7 +149,7 @@ router.patch("/:agencyId", authMiddleware, requireRoles("super_admin"), async (r
       agency.status = req.body.status;
     }
     await agency.save();
-    await audit(req.user, "agency.updated", "Agency", agency._id, before, agency.toObject());
+    await audit(req.user, req.body?.status === "suspended" ? "agency.suspended" : "agency.updated", "Agency", agency._id, before, { ...agency.toObject(), ...(reason ? { change_reason: reason } : {}) });
     return res.json({ agency });
   } catch (err) {
     return res.status(400).json({ error: err.message || "Unable to update agency" });

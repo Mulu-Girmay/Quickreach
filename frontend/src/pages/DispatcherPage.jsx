@@ -57,6 +57,7 @@ export const DispatcherPage = () => {
   const [ambulanceLocation, setAmbulanceLocation] = useState(null);
   const [hasUnitArrived, setHasUnitArrived] = useState(false);
   const [recommendation, setRecommendation] = useState(null);
+  const [volunteerHelpRequests, setVolunteerHelpRequests] = useState([]);
   const [timeline, setTimeline] = useState([]);
   const { addNotification } = useNotifications();
   const [isSoundEnabled, setIsSoundEnabled] = useState(false);
@@ -70,6 +71,12 @@ export const DispatcherPage = () => {
   const videoRoomName = selectedIncidentId
     ? `quickreach-incident-${selectedIncidentId}`
     : "";
+
+  useEffect(() => {
+    apiFetch("/api/volunteers/help-requests")
+      .then((payload) => setVolunteerHelpRequests(payload.requests || []))
+      .catch((error) => console.error("Volunteer help requests load failed:", error.message));
+  }, []);
 
   const getDialablePhone = (value) => {
     const raw = String(value || "").trim();
@@ -240,6 +247,16 @@ export const DispatcherPage = () => {
       }
     };
     const refreshVolunteerList = () => fetchVolunteers();
+    const handleVolunteerHelp = (request) => {
+      if (!request?.volunteer_id || !Number.isFinite(Number(request.lat)) || !Number.isFinite(Number(request.lng))) return;
+      setVolunteerHelpRequests((current) => [request, ...current.filter((item) => item.volunteer_id !== request.volunteer_id)].slice(0, 5));
+      playAlert();
+      addNotification({
+        type: "error",
+        title: "Volunteer needs help",
+        message: `${request.volunteer_name || "A volunteer"} requested assistance. Check the live location banner.`,
+      });
+    };
 
     // Reset audio context if frozen
     const handleInteraction = () => {
@@ -251,12 +268,14 @@ export const DispatcherPage = () => {
     socket.on("new-incident", refreshIncidents);
     socket.on("incident-updated", refreshIncidents);
     socket.on("volunteer-updated", refreshVolunteerList);
+    socket.on("volunteer-help-requested", handleVolunteerHelp);
 
     return () => {
       window.removeEventListener("click", handleInteraction);
       socket.off("new-incident", refreshIncidents);
       socket.off("incident-updated", refreshIncidents);
       socket.off("volunteer-updated", refreshVolunteerList);
+      socket.off("volunteer-help-requested", handleVolunteerHelp);
     };
   }, []);
 
@@ -456,8 +475,14 @@ export const DispatcherPage = () => {
     .slice(0, 5);
 
   return (
-    <div className="emergency-shell flex min-h-screen lg:h-screen flex-col lg:flex-row bg-slate-950 overflow-hidden font-sans">
-      <aside className={cn("flex shrink-0 flex-col border-b border-slate-800 bg-slate-900 p-3 lg:h-full lg:border-b-0 lg:border-r", sidebarCollapsed ? "lg:w-[72px]" : "lg:w-[235px]")}>
+    <div className="emergency-shell flex min-h-screen lg:h-screen flex-col lg:flex-row bg-[#0f1419] overflow-hidden font-sans text-slate-100">
+      {volunteerHelpRequests.length > 0 && <section aria-live="assertive" className="fixed inset-x-3 top-3 z-[1200] mx-auto max-w-2xl space-y-2">
+        {volunteerHelpRequests.map((request) => <article key={request.request_id || `${request.volunteer_id}-${request.created_at}`} className="flex items-center justify-between gap-3 rounded-xl border border-red-400/50 bg-red-950 p-4 text-white shadow-2xl">
+          <div><p className="font-bold">Volunteer needs help: {request.volunteer_name}</p><p className="text-xs text-red-100">Location: {Number(request.lat).toFixed(5)}, {Number(request.lng).toFixed(5)}</p></div>
+          <div className="flex shrink-0 items-center gap-2"><a href={`https://www.google.com/maps?q=${request.lat},${request.lng}`} target="_blank" rel="noreferrer" className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-red-950">Open map</a><button aria-label="Resolve help request" onClick={async () => { if (request.request_id) await apiFetch(`/api/volunteers/help-requests/${request.request_id}`, { method: "PATCH", body: { status: "resolved" } }); setVolunteerHelpRequests((items) => items.filter((item) => item !== request)); }} className="rounded-lg border border-white/30 px-3 py-2 text-xs">Resolved</button></div>
+        </article>)}
+      </section>}
+      <aside className={cn("flex shrink-0 flex-col border-b border-slate-800 bg-[#1a212a] p-2 lg:h-full lg:border-b-0 lg:border-r", sidebarCollapsed ? "lg:w-[72px]" : "lg:w-[172px]")}>
         <div className="flex items-center justify-between border-b border-slate-800 p-2 pb-4">
           {!sidebarCollapsed && <div><p className="font-black text-white">QUICKREACH</p><p className="text-[9px] font-black uppercase tracking-widest text-red-500">Operations</p></div>}
           <div className="flex items-center gap-1"><button onClick={toggleSound} className="rounded-lg bg-slate-800 p-2 text-red-500 hover:bg-slate-700" title={isSoundEnabled ? "Mute alerts" : "Enable sound alerts"}>{isSoundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button><button onClick={() => setSidebarCollapsed((value) => !value)} className="rounded-lg bg-slate-800 p-2 text-slate-400 hover:text-white">{sidebarCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}</button></div>
@@ -478,10 +503,10 @@ export const DispatcherPage = () => {
                 else if (label === "Manage Volunteers") setActiveMainTab("volunteers");
               }}
               className={cn(
-                "flex min-w-max items-center gap-3 rounded-xl px-3 py-3 text-left text-xs font-bold transition-colors lg:w-full",
+                "flex min-w-max items-center gap-2 rounded-lg px-2.5 py-2.5 text-left text-[11px] font-semibold transition-colors lg:w-full",
                 isActive
-                  ? "bg-red-600 text-white shadow-md shadow-red-900/30"
-                  : "text-slate-400 hover:bg-slate-800 hover:text-white",
+                  ? "bg-blue-700 text-white"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white",
               )}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -531,19 +556,23 @@ export const DispatcherPage = () => {
       </aside>
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {/* Top Tab Switcher */}
-        <header className="flex items-center justify-between border-b border-slate-800 bg-slate-900/95 px-4 py-2.5 shrink-0 z-30">
-          <div className="flex items-center gap-2">
+        <header className="flex min-h-12 items-center justify-between gap-2 border-b border-slate-800 bg-[#1a212a] px-3 py-1.5 shrink-0 z-30">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="mr-1 hidden items-center gap-2 sm:flex">
+              <span className="text-sm font-bold text-slate-100">{user?.agency_name || "Health Agency"}</span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-green-900/60 px-2 py-1 text-[9px] font-semibold text-green-200"><span className="h-1.5 w-1.5 rounded-full bg-green-400" />Connected</span>
+            </div>
             <button
               onClick={() => setActiveMainTab("incidents")}
               className={cn(
-                "flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all",
+                "flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[10px] font-semibold transition-all",
                 activeMainTab === "incidents"
-                  ? "bg-red-600 text-white shadow-lg shadow-red-900/30"
+                  ? "bg-blue-700 text-white"
                   : "text-slate-400 hover:bg-slate-800 hover:text-white",
               )}
             >
               <ListChecks className="h-4 w-4" />
-              <span>Active Incidents & Map</span>
+              <span>Incident queue</span>
               {activeIncidents.length > 0 && (
                 <span className="rounded-full bg-red-800 px-2 py-0.5 text-[10px] font-black">
                   {activeIncidents.length}
@@ -554,14 +583,14 @@ export const DispatcherPage = () => {
             <button
               onClick={() => setActiveMainTab("volunteers")}
               className={cn(
-                "flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all",
+                "flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[10px] font-semibold transition-all",
                 activeMainTab === "volunteers"
-                  ? "bg-red-600 text-white shadow-lg shadow-red-900/30"
+                  ? "bg-blue-700 text-white"
                   : "text-slate-400 hover:bg-slate-800 hover:text-white",
               )}
             >
               <Users className="h-4 w-4" />
-              <span>Volunteer Management</span>
+              <span>Volunteer approvals</span>
               <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-black text-slate-300">
                 {volunteers.length}
               </span>
@@ -612,8 +641,8 @@ export const DispatcherPage = () => {
             {/* Sidebar - Incident List */}
             <aside
               className={cn(
-                "w-full lg:w-[620px] lg:min-w-[520px] max-h-[52vh] lg:max-h-none bg-slate-900 border-r border-slate-800 flex flex-col shadow-2xl z-20",
-                selectedIncident && "hidden",
+                "w-full lg:w-[196px] lg:min-w-[196px] max-h-[52vh] lg:max-h-none bg-[#10161d] border-r border-slate-800 flex flex-col z-20",
+                selectedIncident && "hidden lg:flex",
               )}
             >
               <CurrentIncident
@@ -894,9 +923,9 @@ export const DispatcherPage = () => {
         </div>
       </aside>
 
-      <main className="flex-1 relative flex flex-col">
+        <main className="flex min-h-0 min-w-0 flex-1 relative flex-col lg:flex-row">
         {selectedIncident && (
-          <header className="relative z-[500] flex items-center justify-between border-b border-slate-800 bg-slate-900 px-5 py-4 sm:px-8">
+          <header className="relative z-[500] flex items-center justify-between border-b border-slate-800 bg-slate-900 px-4 py-3 sm:px-8 lg:hidden">
             <div className="flex items-center gap-3">
               <div className="rounded-xl bg-red-600 p-2"><AlertTriangle className="h-5 w-5 text-white" /></div>
               <div><p className="text-[10px] font-black uppercase tracking-[0.25em] text-red-400">Selected incident</p><h1 className="text-lg font-black text-white sm:text-2xl">{selectedIncident.type} emergency</h1><p className="text-xs text-slate-400">{selectedIncident.reporter_phone} · {selectedIncident.status}</p></div>
@@ -904,7 +933,7 @@ export const DispatcherPage = () => {
             <button onClick={() => setSelectedIncident(null)} className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-black uppercase tracking-wider text-slate-300 hover:bg-red-600 hover:text-white">Back to incidents</button>
           </header>
         )}
-        <div className="flex-1 bg-slate-950 relative">
+        <div className="relative min-h-0 min-w-0 flex-1 bg-slate-950">
           <IncidentMap
             userLocation={
               selectedIncident
@@ -922,7 +951,7 @@ export const DispatcherPage = () => {
                     ?.hospital || null
                 : null
             }
-            className={cn("h-[28vh] sm:h-[36vh] lg:h-[50vh] rounded-none border-0 shadow-none", !selectedIncident && "hidden")}
+            className={cn("h-[48vh] min-h-[280px] w-full rounded-none border-0 shadow-none sm:h-[60vh] lg:h-full", !selectedIncident && "hidden")}
           />
 
           {!selectedIncident && (
@@ -1028,8 +1057,8 @@ export const DispatcherPage = () => {
         </div>
 
         {selectedIncident && (
-          <div className="p-3 sm:p-4 sm:pb-8 bg-slate-900 border-t border-slate-800 z-30 animate-in slide-in-from-bottom duration-500 overflow-hidden">
-            <div className="max-w-6xl mx-auto flex flex-col xl:flex-row items-stretch gap-6 xl:gap-10">
+          <div className="z-30 max-h-[52vh] w-full shrink-0 overflow-y-auto border-t border-slate-800 bg-[#1a212a] p-3 sm:p-4 lg:max-h-full lg:w-[280px] lg:border-l lg:border-t-0">
+            <div className="mx-auto flex flex-col items-stretch gap-3">
               <div className="flex-1">
                 <div className="flex items-center gap-3 mb-6">
                   <div className="bg-red-600 w-2 h-10 rounded-full shadow-[0_0_20px_rgba(220,38,38,0.5)]"></div>
@@ -1043,7 +1072,7 @@ export const DispatcherPage = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 gap-2">
                   {[
                     {
                       label: "Incident ID",
@@ -1062,7 +1091,9 @@ export const DispatcherPage = () => {
                     },
                     {
                       label: "Telemetry",
-                      val: `${selectedIncident.lat.toFixed(6)}, ${selectedIncident.lng.toFixed(6)}`,
+                      val: Number.isFinite(Number(selectedIncident.lat)) && Number.isFinite(Number(selectedIncident.lng))
+                        ? `${Number(selectedIncident.lat).toFixed(6)}, ${Number(selectedIncident.lng).toFixed(6)}`
+                        : selectedIncident.location_landmark || "Location unconfirmed",
                       color: "text-slate-400 text-xs",
                     },
                   ].map((stat, i) => (
@@ -1128,9 +1159,9 @@ export const DispatcherPage = () => {
                 )}
               </div>
 
-              <div className="w-px bg-slate-800"></div>
+              <div className="hidden"></div>
 
-              <div className="w-72 flex flex-col justify-center gap-3">
+              <div className="flex w-full flex-col justify-center gap-3">
                 <div className="flex items-center gap-2">
                   {dialableReporterPhone ? (
                     <button

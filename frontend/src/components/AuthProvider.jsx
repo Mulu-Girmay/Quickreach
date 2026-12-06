@@ -1,15 +1,18 @@
 import React, {
   createContext,
   useContext,
+  useCallback,
   useEffect,
   useMemo,
   useState,
 } from "react";
 import { apiFetch } from "../lib/api";
+import { useAuthStore } from "../app/authStore";
 
 const AuthContext = createContext(null);
 
 const AUTH_TOKEN_KEY = "quickreach_auth_token";
+const REFRESH_TOKEN_KEY = "quickreach_refresh_token";
 const AUTH_USER_KEY = "quickreach_auth_user";
 
 function normalizeRole(user) {
@@ -18,27 +21,26 @@ function normalizeRole(user) {
 }
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [token, setToken] = useState(null);
+  const user = useAuthStore((state) => state.user);
+  const token = useAuthStore((state) => state.accessToken);
+  const setSession = useAuthStore((state) => state.setSession);
   const [loading, setLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(false);
 
-  const persistAuth = (nextToken, nextUser) => {
-    setToken(nextToken);
-    setUser(nextUser || null);
-    if (nextToken) {
-      localStorage.setItem(AUTH_TOKEN_KEY, nextToken);
+  const persistAuth = useCallback((nextToken, nextRefreshToken, nextUser) => {
+    setSession(nextToken || null, nextRefreshToken || null, nextUser || null);
+    if (nextToken) localStorage.setItem(AUTH_TOKEN_KEY, nextToken);
+    else localStorage.removeItem(AUTH_TOKEN_KEY);
+    if (nextRefreshToken) {
+      localStorage.setItem(REFRESH_TOKEN_KEY, nextRefreshToken);
     } else {
-      localStorage.removeItem(AUTH_TOKEN_KEY);
+      localStorage.removeItem(REFRESH_TOKEN_KEY);
     }
-    if (nextUser) {
-      localStorage.setItem(AUTH_USER_KEY, JSON.stringify(nextUser));
-    } else {
-      localStorage.removeItem(AUTH_USER_KEY);
-    }
-  };
+    if (nextUser) localStorage.setItem(AUTH_USER_KEY, JSON.stringify(nextUser));
+    else localStorage.removeItem(AUTH_USER_KEY);
+  }, [setSession]);
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     const currentToken = localStorage.getItem(AUTH_TOKEN_KEY);
     if (!currentToken) {
       setProfileLoading(false);
@@ -49,7 +51,7 @@ export function AuthProvider({ children }) {
       const payload = await apiFetch("/api/auth/me");
       const freshUser = payload.user || payload.volunteer || null;
       if (freshUser) {
-        setUser(freshUser);
+        setSession(currentToken, localStorage.getItem(REFRESH_TOKEN_KEY), freshUser);
         localStorage.setItem(AUTH_USER_KEY, JSON.stringify(freshUser));
       }
       return freshUser;
@@ -61,17 +63,18 @@ export function AuthProvider({ children }) {
         message.includes("invalid token") ||
         message.includes("authentication required")
       ) {
-        persistAuth(null, null);
+        persistAuth(null, null, null);
       }
       // For network blips or offline, keep cached user
       return null;
     } finally {
       setProfileLoading(false);
     }
-  };
+  }, [persistAuth, setSession]);
 
   useEffect(() => {
     const savedToken = localStorage.getItem(AUTH_TOKEN_KEY);
+    const savedRefreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
     const savedUser = localStorage.getItem(AUTH_USER_KEY);
 
     let parsedUser = null;
@@ -83,17 +86,16 @@ export function AuthProvider({ children }) {
       }
     }
 
-    setToken(savedToken || null);
-    setUser(parsedUser);
+    setSession(savedToken || null, savedRefreshToken || null, parsedUser);
     setLoading(false);
 
     // If token exists, refresh profile in background once to verify validity and keep fresh
     if (savedToken) {
-      refreshUser();
+      void refreshUser();
     }
-  }, []);
+  }, [refreshUser, setSession]);
 
-  const signIn = async (email, password) => {
+  const signIn = useCallback(async (email, password) => {
     const payload = await apiFetch("/api/auth/login", {
       method: "POST",
       auth: false,
@@ -101,26 +103,26 @@ export function AuthProvider({ children }) {
     });
 
     const authenticatedUser = payload.user || payload.volunteer || null;
-    persistAuth(payload.token, authenticatedUser);
+    persistAuth(payload.token, payload.refreshToken, authenticatedUser);
     return { data: payload, error: null };
-  };
+  }, [persistAuth]);
 
-  const signUp = async ({ email, password, name }) => {
+  const signUp = useCallback(async ({ email, password, name, skills, credentials, phone }) => {
     const payload = await apiFetch("/api/auth/register", {
       method: "POST",
       auth: false,
-      body: { email, password, name },
+      body: { email, password, name, skills, credentials, phone },
     });
 
     const authenticatedUser = payload.user || payload.volunteer || null;
-    persistAuth(payload.token, authenticatedUser);
+    persistAuth(payload.token, payload.refreshToken, authenticatedUser);
     return { data: payload, error: null };
-  };
+  }, [persistAuth]);
 
-  const signOut = async () => {
-    persistAuth(null, null);
+  const signOut = useCallback(async () => {
+    persistAuth(null, null, null);
     return { error: null };
-  };
+  }, [persistAuth]);
 
   const value = useMemo(() => {
     return {
@@ -134,7 +136,7 @@ export function AuthProvider({ children }) {
       signOut,
       refreshUser,
     };
-  }, [loading, profileLoading, token, user]);
+  }, [loading, profileLoading, refreshUser, signIn, signOut, signUp, token, user]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -1,120 +1,139 @@
-import React, { useEffect, useState } from "react";
-import { BarChart3, Activity, ShieldCheck, Layers } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Activity, AlertTriangle, BarChart3, Building2, Clock3, Layers } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { DispatcherSidebar } from "../components/DispatcherSidebar";
+import { useAuth } from "../components/AuthProvider";
+
+const INCIDENT_TYPES = ["Medical", "Fire", "Crime or threat", "Accident", "Disaster", "Unsure"];
 
 export function AnalyticsPage() {
+  const { user } = useAuth();
+  const isSuperAdmin = ["admin", "super_admin"].includes(String(user?.role || "").toLowerCase());
   const [data, setData] = useState(null);
+  const [agencies, setAgencies] = useState([]);
+  const [filters, setFilters] = useState({ from: "", to: "", type: "", agency_id: "" });
+  const [appliedFilters, setAppliedFilters] = useState(filters);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
 
-  const load = async () => {
+  const queryString = useMemo(() => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(appliedFilters)) {
+      if (value) query.set(key, value);
+    }
+    return query.toString();
+  }, [appliedFilters]);
+
+  const load = useCallback(async () => {
     try {
-      const payload = await apiFetch("/api/analytics/overview");
+      setLoading(true);
+      const payload = await apiFetch(`/api/analytics/overview${queryString ? `?${queryString}` : ""}`);
       setData(payload);
       setError("");
-    } catch (e) {
-      setError(e.message);
+    } catch (loadError) {
+      setError(loadError.message || "Could not load analytics.");
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [queryString]);
 
   useEffect(() => {
     load();
-    const id = setInterval(load, 15000);
+    const id = setInterval(load, 30000);
     return () => clearInterval(id);
-  }, []);
+  }, [load]);
+
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    apiFetch("/api/agencies")
+      .then((payload) => setAgencies(payload.agencies || []))
+      .catch(() => setAgencies([]));
+  }, [isSuperAdmin]);
 
   const metrics = data?.metrics || {};
-  const hospitalLoad = data?.hospital_load || [];
-  const accountability = data?.operator_accountability || {};
+  const staleFacilities = (data?.hospital_load || []).filter((facility) => facility.capacity_stale);
 
   return (
-    <div className="flex min-h-screen bg-slate-950 text-white"><DispatcherSidebar /><div className="min-w-0 flex-1 p-8">
-      <div className="max-w-6xl mx-auto">
-        <h1 className="text-3xl font-black mb-2 flex items-center gap-2">
-          <BarChart3 className="w-7 h-7 text-red-500" />
-          Response Analytics
-        </h1>
-        <p className="text-slate-500 text-sm mb-8">
-          Live competition-grade operations dashboard
-        </p>
-        {error && <p className="text-red-400 mb-4">{error}</p>}
+    <div className="flex min-h-screen bg-slate-950 text-white">
+      <DispatcherSidebar />
+      <main className="min-w-0 flex-1 p-5 sm:p-8">
+        <div className="mx-auto max-w-7xl">
+          <header className="mb-6">
+            <h1 className="flex items-center gap-2 text-3xl font-black">
+              <BarChart3 className="h-7 w-7 text-red-500" /> Response analytics
+            </h1>
+            <p className="mt-2 text-sm text-slate-400">Incident volume and response times for the selected period.</p>
+          </header>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-          <Card
-            icon={<Activity className="w-5 h-5" />}
-            label="Total Incidents"
-            value={metrics.total_incidents ?? 0}
-          />
-          <Card
-            icon={<ShieldCheck className="w-5 h-5" />}
-            label="Dispatch Success"
-            value={`${metrics.dispatch_success_pct ?? 0}%`}
-          />
-          <Card
-            icon={<Layers className="w-5 h-5" />}
-            label="Collapse Rate"
-            value={`${metrics.collapse_rate_pct ?? 0}%`}
-          />
-          <Card
-            icon={<BarChart3 className="w-5 h-5" />}
-            label="Avg Priority"
-            value={metrics.average_priority ?? 0}
-          />
+          <form
+            className="mb-6 grid gap-3 rounded-2xl border border-white/10 bg-slate-900 p-4 sm:grid-cols-2 lg:grid-cols-5"
+            onSubmit={(event) => { event.preventDefault(); setAppliedFilters(filters); }}
+          >
+            {isSuperAdmin && <label className="text-xs font-bold text-slate-400">Agency
+              <select value={filters.agency_id} onChange={(event) => setFilters({ ...filters, agency_id: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg bg-slate-800 px-3 text-sm text-white">
+                <option value="">All agencies</option>
+                {agencies.map((agency) => <option key={agency._id} value={agency._id}>{agency.name}</option>)}
+              </select>
+            </label>}
+            <label className="text-xs font-bold text-slate-400">From
+              <input type="date" value={filters.from} onChange={(event) => setFilters({ ...filters, from: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg bg-slate-800 px-3 text-sm text-white" />
+            </label>
+            <label className="text-xs font-bold text-slate-400">To
+              <input type="date" value={filters.to} onChange={(event) => setFilters({ ...filters, to: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg bg-slate-800 px-3 text-sm text-white" />
+            </label>
+            <label className="text-xs font-bold text-slate-400">Incident type
+              <select value={filters.type} onChange={(event) => setFilters({ ...filters, type: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg bg-slate-800 px-3 text-sm text-white">
+                <option value="">All types</option>
+                {INCIDENT_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+              </select>
+            </label>
+            <button className="min-h-11 self-end rounded-lg bg-red-600 px-4 py-2 text-sm font-bold hover:bg-red-500">Apply filters</button>
+          </form>
+
+          {error && <p role="alert" className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
+          {staleFacilities.length > 0 && <div role="status" className="mb-4 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><span>Bed availability needs confirmation at {staleFacilities.map((facility) => facility.name).join(", ")}.</span></div>}
+
+          <section aria-label="Incident metrics" className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <Metric icon={<Activity />} label="Incidents" value={metrics.total_incidents ?? 0} />
+            <Metric icon={<Building2 />} label="Resolved" value={`${metrics.dispatch_success_pct ?? 0}%`} />
+            <Metric icon={<Clock3 />} label="Time to acknowledge" value={`${metrics.avg_response_min ?? 0} min`} />
+            <Metric icon={<Clock3 />} label="Time to arrive" value={`${metrics.avg_arrival_min ?? 0} min`} />
+            <Metric icon={<Layers />} label="Average priority" value={metrics.average_priority ?? 0} />
+          </section>
+
+          {loading && !data ? <p role="status" className="py-10 text-center text-slate-400">Loading analytics…</p> : (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Panel title="Incident volume by day">
+                {(data?.incident_trends || []).length ? <div className="space-y-2">{data.incident_trends.map((row) => <div key={row.day} className="grid grid-cols-[7rem_1fr_2rem] items-center gap-2 text-sm"><span className="text-slate-400">{row.day}</span><div className="h-2 rounded bg-slate-800"><div className="h-2 rounded bg-red-500" style={{ width: `${Math.max(4, Math.min(100, row.incidents * 8))}%` }} /></div><strong>{row.incidents}</strong></div>)}</div> : <Empty />}
+              </Panel>
+              <Panel title="Incident types">
+                {(data?.emergency_distribution || []).length ? data.emergency_distribution.map((row) => <div key={row.name} className="flex justify-between border-b border-white/5 py-2 text-sm"><span>{row.name}</span><strong>{row.value}</strong></div>) : <Empty />}
+              </Panel>
+              <Panel title="Facility capacity">
+                {(data?.hospital_load || []).length ? data.hospital_load.map((facility) => <div key={facility.facility_id || facility.name} className="mb-4"><div className="flex justify-between gap-3 text-sm"><span>{facility.name}</span><span>{facility.available_beds} / {facility.capacity} beds</span></div><div className="mt-2 h-2 rounded bg-slate-800"><div className={`h-2 rounded ${facility.capacity_stale ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${Math.max(0, Math.min(100, facility.load_pct))}%` }} /></div>{facility.capacity_stale && <p className="mt-1 text-xs text-amber-300">Stale or not confirmed</p>}</div>) : <Empty />}
+              </Panel>
+              <Panel title="Incident hotspots">
+                {(data?.incident_hotspots || []).length ? data.incident_hotspots.map((zone) => <div key={zone.zone} className="flex justify-between border-b border-white/5 py-2 text-sm"><span>{zone.zone}</span><strong>{zone.count}</strong></div>) : <Empty />}
+              </Panel>
+              {isSuperAdmin && <Panel title="Incidents by agency">
+                {(data?.agency_breakdown || []).length ? data.agency_breakdown.map((agency) => <div key={agency.agency_id} className="flex justify-between border-b border-white/5 py-2 text-sm"><span>{agency.agency_name} <span className="text-slate-500">({agency.agency_type})</span></span><strong>{agency.incidents}</strong></div>) : <Empty />}
+              </Panel>}
+            </div>
+          )}
         </div>
-
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-slate-900 rounded-3xl p-6 border border-white/5">
-            <h2 className="text-sm font-black uppercase tracking-widest text-slate-500 mb-4">
-              Hospital Load
-            </h2>
-            {hospitalLoad.map((h) => (
-              <div key={h.name} className="mb-4">
-                <div className="flex justify-between text-xs mb-1">
-                  <span>{h.name}</span>
-                  <span>{h.load_pct}%</span>
-                </div>
-                <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-                  <div
-                    className="h-full bg-red-600"
-                    style={{ width: `${Math.min(100, h.load_pct)}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="bg-slate-900 rounded-3xl p-6 border border-white/5">
-            <h2 className="text-sm font-black uppercase tracking-widest text-slate-500 mb-4">
-              Operator Accountability
-            </h2>
-            {Object.keys(accountability).length === 0 ? (
-              <p className="text-slate-500 text-sm">No operator actions yet.</p>
-            ) : (
-              Object.entries(accountability).map(([id, count]) => (
-                <div
-                  key={id}
-                  className="flex justify-between text-sm border-b border-white/5 py-2"
-                >
-                  <span className="truncate max-w-[70%]">{id}</span>
-                  <span className="font-black">{count}</span>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
-      </div>
-    </div></div>
+      </main>
+    </div>
   );
 }
 
-function Card({ icon, label, value }) {
-  return (
-    <div className="bg-slate-900 rounded-3xl p-5 border border-white/5">
-      <div className="text-slate-400 mb-2">{icon}</div>
-      <p className="text-[10px] uppercase tracking-widest text-slate-500 font-black">
-        {label}
-      </p>
-      <p className="text-2xl font-black">{value}</p>
-    </div>
-  );
+function Metric({ icon, label, value }) {
+  return <div className="rounded-xl border border-white/10 bg-slate-900 p-4"><div className="mb-2 text-red-400">{React.cloneElement(icon, { size: 18 })}</div><p className="text-xs text-slate-400">{label}</p><p className="text-xl font-black">{value}</p></div>;
+}
+
+function Panel({ title, children }) {
+  return <section className="rounded-2xl border border-white/10 bg-slate-900 p-5"><h2 className="mb-4 text-sm font-black uppercase tracking-wider text-slate-400">{title}</h2>{children}</section>;
+}
+
+function Empty() {
+  return <p className="py-4 text-sm text-slate-500">No data for this selection.</p>;
 }

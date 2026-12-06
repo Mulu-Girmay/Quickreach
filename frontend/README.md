@@ -1,24 +1,60 @@
-# React + Vite
+# QuickReach frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+QuickReach is an English-first emergency alert and dispatch web app for the
+Addis Ababa portfolio demo. The frontend uses React, Vite, Tailwind CSS 4,
+React Router, TanStack Query, Leaflet, and Socket.IO.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+```sh
+npm install
+npm run dev
+```
 
-## React Compiler
+Vite proxies `/api` requests to `http://localhost:3000`. To use the mock API
+instead of the backend, run `VITE_ENABLE_MOCKS=true npm run dev`. Mock agencies,
+facilities, incidents, and authentication are demo data only.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Public alert screen
 
-## Expanding the ESLint configuration
+The public Home/Alert experience is available at `/` and `/panic`. It is
+responsive for mobile and desktop, supports a hold-to-send alert, location
+fallback, the five-second cancellation window, and optional post-alert triage
+details. Successful alerts include a private `/track/:incidentId?token=...`
+link for live status, responder location, and dispatch chat. Tracking uses
+token-authenticated API requests and the incident socket room; its schematic
+map does not send incident coordinates to an external tile provider. Shared
+components live in `src/design/ui.tsx`; public, account, volunteer, and staff
+shells live in `src/design/shells.tsx`.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Tailwind 4 uses the CSS-first `@theme` configuration in
+`src/design/tokens.css`; a legacy `tailwind.config` is intentionally not used.
+The theme uses a system font stack and honors reduced-motion preferences.
+English UI strings are in `src/locales/en.json` and initialized by
+`src/lib/i18n.ts`.
 
-## Integration with Backend
+## Frontend foundations
 
-- **Dev proxy:** Vite is configured to proxy `'/api'` to `http://localhost:3000` (see `vite.config.js`). During local development you can leave `VITE_API_BASE_URL` empty so the frontend requests like `/api/...` are forwarded to the backend.
-- **Environment:** Create `frontend/.env.development` with `VITE_API_BASE_URL=` (empty) to use the proxy. For production builds set `VITE_API_BASE_URL` to your backend origin (for example `https://api.mydomain.com`).
-- **API client:** The API client is implemented at `frontend/src/lib/api.js` and reads `import.meta.env.VITE_API_BASE_URL`. Ensure calls use paths beginning with `/api` (for example `/api/incidents`).
-- **Backend:** Start the backend with `cd backend && npm run dev` (or `npm start`). The backend listens on `PORT` from `.env` or defaults to `3000`.
-- **Quick test:** After starting both servers, visit `http://localhost:5173` (Vite dev) and call `GET /api/health` from the browser or app; the backend should respond `OK`.
+- `src/lib/api/client.ts` is the Axios client. It refreshes access tokens once
+  after a 401 and the existing `src/lib/api.js` wrapper preserves compatibility
+  with current pages.
+- Typed domain endpoints are under `src/features/*/api.ts`.
+- `src/lib/socket/useSocket.ts` owns reconnect backoff, incident-room joins,
+  missed-event recovery, and polling fallback.
+- Public alert payloads can be stored in IndexedDB and synced by
+  `src/features/alert/useOfflineAlertSync.ts`.
+- MSW handlers are in `src/mocks/handlers.ts`. Enable browser mocks with
+  `VITE_ENABLE_MOCKS=true`; tests use the same handlers.
+- `vite-plugin-pwa` builds the service worker and install manifest.
+
+## Checks
+
+```sh
+npm run typecheck
+npm test
+npm run lint
+npm run build
+```
+
+The existing JavaScript pages are being migrated incrementally; new frontend
+foundation and domain modules use TypeScript.

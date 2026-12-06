@@ -85,6 +85,10 @@ class SocketService {
         _incidentController.add({'type': 'updated', 'data': data});
       });
 
+      _socket!.on('responder-location', (data) {
+        _incidentController.add({'type': 'responder-location', 'data': data});
+      });
+
       // Incident-specific listeners (incident-$id, message-$id) are
       // set up in joinIncidentRoom(), called from _joinRooms().
 

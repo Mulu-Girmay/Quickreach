@@ -33,6 +33,7 @@ class _CitizenLiveStatusPageState extends State<CitizenLiveStatusPage> {
   bool _loading = true;
   String? _error;
   Map<String, dynamic>? _incidentDetails;
+  Map<String, dynamic>? _responderDetails;
   String? _lastStatus;
   bool _statusPulse = false;
 
@@ -76,6 +77,7 @@ class _CitizenLiveStatusPageState extends State<CitizenLiveStatusPage> {
         _lastStatus = data['status']?.toString();
         _statusPulse = false;
       });
+      await _refreshResponder(incidentId);
 
       await _socketService.connect();
       _socketService.joinIncidentRoom(incidentId);
@@ -88,6 +90,18 @@ class _CitizenLiveStatusPageState extends State<CitizenLiveStatusPage> {
         if (payload is! Map) return;
         final incident = Map<String, dynamic>.from(payload);
         if (!mounted) return;
+
+        if (event['type'] == 'responder-location') {
+          setState(() {
+            _responderDetails = {
+              ...?_responderDetails,
+              'lat': incident['lat'],
+              'lng': incident['lng'],
+              'updated_at': incident['updated_at'],
+            };
+          });
+          return;
+        }
 
         final nextStatus = incident['status']?.toString();
         final shouldPulse = nextStatus != null && nextStatus != _lastStatus;
@@ -117,6 +131,7 @@ class _CitizenLiveStatusPageState extends State<CitizenLiveStatusPage> {
   Future<void> _pollIncidentStatus(String incidentId) async {
     try {
       final data = await widget.repository.fetchIncidentDetails(incidentId);
+      await _refreshResponder(incidentId);
       if (!mounted) return;
       final nextStatus = data['status']?.toString();
       final changed = nextStatus != null && nextStatus != _lastStatus;
@@ -136,16 +151,28 @@ class _CitizenLiveStatusPageState extends State<CitizenLiveStatusPage> {
     }
   }
 
+  Future<void> _refreshResponder(String incidentId) async {
+    try {
+      final responder = await widget.repository.fetchResponderDetails(incidentId);
+      if (!mounted) return;
+      setState(() => _responderDetails = responder);
+    } catch (_) {
+      // Status remains available if responder tracking is temporarily offline.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final incident = _incidentDetails;
     final status = incident?['status']?.toString() ?? 'Pending';
     final type =
         incident?['type']?.toString() ?? widget.incident?.type ?? 'Medical';
-    final assignedName = incident?['assigned_volunteer_name']?.toString();
-    final eta = incident?['eta_minutes']?.toString();
+    final assignedName = _responderDetails?['name']?.toString() ?? incident?['assigned_volunteer_name']?.toString();
+    final eta = _responderDetails?['estimated_eta_minutes']?.toString() ?? incident?['eta_minutes']?.toString();
     final lat = _parseDouble(incident?['lat']) ?? widget.incident?.lat;
     final lng = _parseDouble(incident?['lng']) ?? widget.incident?.lng;
+    final responderLat = _parseDouble(_responderDetails?['lat']);
+    final responderLng = _parseDouble(_responderDetails?['lng']);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
@@ -174,6 +201,8 @@ class _CitizenLiveStatusPageState extends State<CitizenLiveStatusPage> {
           _MapCard(
             lat: lat,
             lng: lng,
+            responderLat: responderLat,
+            responderLng: responderLng,
             incidentType: type,
             status: status,
             animate: _statusPulse,
@@ -290,12 +319,13 @@ class _StatusStepper extends StatelessWidget {
       _StepItem('SOS Alert', true),
       _StepItem(
         'Dispatched',
-        normalized == 'dispatched' || normalized == 'resolved',
+        ['dispatched', 'en route', 'on scene', 'resolved'].contains(normalized),
       ),
       _StepItem(
         'En Route',
-        normalized == 'dispatched' || normalized == 'resolved',
+        ['en route', 'on scene', 'resolved'].contains(normalized),
       ),
+      _StepItem('Arrived', ['on scene', 'resolved'].contains(normalized)),
       _StepItem('Resolved', normalized == 'resolved'),
     ];
 
@@ -340,6 +370,8 @@ class _MapCard extends StatelessWidget {
   const _MapCard({
     required this.lat,
     required this.lng,
+    required this.responderLat,
+    required this.responderLng,
     required this.incidentType,
     required this.status,
     required this.animate,
@@ -347,6 +379,8 @@ class _MapCard extends StatelessWidget {
 
   final double? lat;
   final double? lng;
+  final double? responderLat;
+  final double? responderLng;
   final String incidentType;
   final String status;
   final bool animate;
@@ -393,7 +427,7 @@ class _MapCard extends StatelessWidget {
                       FlutterMap(
                         options: MapOptions(
                           initialCenter: center,
-                          initialZoom: 15,
+                          initialZoom: responderLat != null && responderLng != null ? 12 : 15,
                         ),
                         children: [
                           TileLayer(
@@ -409,38 +443,24 @@ class _MapCard extends StatelessWidget {
                                 height: 72,
                                 child: _PulsingMarker(animate: animate),
                               ),
+                              if (responderLat != null && responderLng != null)
+                                Marker(
+                                  point: LatLng(responderLat!, responderLng!),
+                                  width: 48,
+                                  height: 48,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: Colors.red.shade700,
+                                      shape: BoxShape.circle,
+                                      boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 8)],
+                                    ),
+                                    child: const Icon(Icons.directions_run, color: Colors.white, size: 24),
+                                  ),
+                                ),
                             ],
                           ),
                         ],
                       ),
-                      if (status.toLowerCase() == 'dispatched' ||
-                          status.toLowerCase() == 'resolved')
-                        TweenAnimationBuilder<double>(
-                          tween: Tween(begin: 0, end: 1),
-                          duration: const Duration(seconds: 8),
-                          builder: (context, progress, child) {
-                            return Positioned(
-                              left: 18 + (progress * 210),
-                              top: 118 - (progress * 70),
-                              child: child!,
-                            );
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: Colors.red.shade700,
-                              shape: BoxShape.circle,
-                              boxShadow: const [
-                                BoxShadow(color: Colors.black54, blurRadius: 8),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.directions_bus,
-                              color: Colors.white,
-                              size: 24,
-                            ),
-                          ),
-                        ),
                       Positioned(
                         top: 12,
                         right: 12,
@@ -462,7 +482,9 @@ class _MapCard extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Text(
               hasCoordinates
-                  ? 'Incident location pinned for dispatcher tracking.'
+                  ? responderLat != null && responderLng != null
+                      ? 'Map shows the responder’s latest shared location.'
+                      : 'Incident location pinned. Responder location appears after assignment.'
                   : 'A live pin will appear once the incident reaches the server.',
               style: TextStyle(color: Colors.white.withOpacity(0.65)),
             ),

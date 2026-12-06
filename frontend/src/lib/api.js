@@ -1,31 +1,20 @@
-const API_BASE = (
-  import.meta.env.VITE_API_URL ||
-  import.meta.env.VITE_API_BASE_URL ||
-  ""
-).replace(/\/$/, "");
+import { apiRequest } from "./api/client";
+import i18n from "./i18n";
+
 const AUTH_TOKEN_KEY = "quickreach_auth_token";
 
 export async function apiFetch(path, options = {}) {
-  const { body, auth = true, headers = {}, ...rest } = options;
-  const reqHeaders = { "Content-Type": "application/json", ...headers };
+  const { body, auth = true, ...rest } = options;
 
   if (auth) {
     const token = localStorage.getItem(AUTH_TOKEN_KEY);
-    if (!token) throw new Error("Authentication required.");
-    reqHeaders.Authorization = `Bearer ${token}`;
+    if (!token) throw new Error(i18n.t("auth.sessionRequired"));
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
+  return apiRequest({
     ...rest,
-    headers: reqHeaders,
-    body: body ? JSON.stringify(body) : undefined,
+    url: path,
+    data: body,
+    skipAuth: !auth,
   });
-
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(
-      payload.error || `Request failed with status ${response.status}`,
-    );
-  }
-  return payload;
 }

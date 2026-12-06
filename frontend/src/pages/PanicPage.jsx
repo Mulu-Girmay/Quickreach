@@ -35,6 +35,8 @@ import { apiFetch } from "../lib/api";
 import { connectSocket } from "../lib/socket";
 import { VideoSOSModal } from "../components/VideoSOSModal";
 import { EmergencyChat } from "../components/EmergencyChat";
+import { AlertSubmissionError, submitPublicAlert } from "../features/alert/api";
+import { removeQueuedAlert } from "../features/alert/offlineQueue";
 
 const DISPATCH_ALERT_URL =
   "https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3";
@@ -43,15 +45,21 @@ export const PanicPage = () => {
   const [activeIncident, setActiveIncident] = useState(null);
   const [incidentAccessToken, setIncidentAccessToken] = useState(null);
   const [location, setLocation] = useState(null);
-  const [incidentType, setIncidentType] = useState("Medical");
+  const [landmark, setLandmark] = useState("");
+  const [incidentType, setIncidentType] = useState("Unsure");
+  const [officialNumbers, setOfficialNumbers] = useState({});
+  const [smsFallbackNumber, setSmsFallbackNumber] = useState("");
+  const [submissionMessage, setSubmissionMessage] = useState("");
+  const [submissionAttempts, setSubmissionAttempts] = useState(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [cancelSeconds, setCancelSeconds] = useState(0);
   const [showVideoSOS, setShowVideoSOS] = useState(false);
   const [isCitizenChatOpen, setIsCitizenChatOpen] = useState(false);
   const dispatchAlertRef = useRef(null);
   const seenDispatcherMessageIdsRef = useRef(new Set());
-  const responderIntervalRef = useRef(null);
-  const dispatchSimStartedRef = useRef(false);
   const locationRef = useRef(null);
   const lastIncidentStatusRef = useRef(null);
+  const lastLocationRefinementAtRef = useRef(0);
   const [isMuted, setIsMuted] = useState(false);
   const [mapExpanded, setMapExpanded] = useState(false);
   const messagesEndRef = useRef(null);
@@ -75,6 +83,9 @@ export const PanicPage = () => {
   const videoRoomName = activeIncident?.id
     ? `quickreach-incident-${activeIncident.id}`
     : "";
+  const numberKey = incidentType === "Fire" ? "fire" : incidentType === "Crime or threat" ? "police" : "health";
+  const callNumber = officialNumbers[numberKey] || officialNumbers.general || "";
+  const smsBody = encodeURIComponent(`HELP ${incidentType}${location ? ` at ${location.lat.toFixed(5)},${location.lng.toFixed(5)}` : landmark ? ` near ${landmark}` : " — location unconfirmed"}`);
 
   useEffect(() => {
     if (messagesEndRef.current) {
@@ -82,12 +93,38 @@ export const PanicPage = () => {
     }
   }, [messages]);
 
-  const stopResponderSimulation = () => {
-    if (responderIntervalRef.current) {
-      clearInterval(responderIntervalRef.current);
-      responderIntervalRef.current = null;
-    }
-  };
+  useEffect(() => {
+    apiFetch("/api/settings/public", { auth: false })
+      .then((settings) => {
+        setOfficialNumbers(settings.official_numbers || {});
+        setSmsFallbackNumber(settings.sms_fallback_number || "");
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const id = activeIncident?.id || activeIncident?._id;
+    const end = activeIncident?.cancel_window_ends_at ? new Date(activeIncident.cancel_window_ends_at).getTime() : null;
+    if (!id || !end) { setCancelSeconds(0); return undefined; }
+    const update = () => setCancelSeconds(Math.max(0, Math.ceil((end - Date.now()) / 1000)));
+    update();
+    const timer = window.setInterval(update, 250);
+    return () => window.clearInterval(timer);
+  }, [activeIncident?.id, activeIncident?._id, activeIncident?.cancel_window_ends_at]);
+
+  useEffect(() => {
+    const onAlertSynced = (event) => {
+      if (!activeIncident?.queued || event.detail?.client_request_id !== activeIncident.client_request_id) return;
+      const response = event.detail.response || {};
+      const incident = response.incident || response;
+      if (incident._id && !incident.id) incident.id = String(incident._id);
+      setActiveIncident(incident);
+      setIncidentAccessToken(response.incident_access_token || null);
+      setSubmissionMessage(response.message || "Your alert was sent after the connection returned.");
+    };
+    window.addEventListener("quickreach-alert-synced", onAlertSynced);
+    return () => window.removeEventListener("quickreach-alert-synced", onAlertSynced);
+  }, [activeIncident?.queued, activeIncident?.client_request_id]);
 
   const getOrCreateReporterId = () => {
     const key = "quickreach_reporter_id";
@@ -101,9 +138,9 @@ export const PanicPage = () => {
   const resetIncidentView = () => {
     setActiveIncident(null);
     setIncidentAccessToken(null);
+    setSubmissionMessage("");
+    setSubmissionAttempts(0);
     setMessages([]);
-    stopResponderSimulation();
-    dispatchSimStartedRef.current = false;
     setResponderLocation(null);
     setIncidentStatus(null);
     setIsCitizenChatOpen(false);
@@ -128,6 +165,7 @@ export const PanicPage = () => {
         const nextLocation = {
           lat: position.coords.latitude,
           lng: position.coords.longitude,
+          location_accuracy: position.coords.accuracy,
         };
         locationRef.current = nextLocation;
         setLocation(nextLocation);
@@ -138,6 +176,25 @@ export const PanicPage = () => {
 
     return () => navigator.geolocation.clearWatch(watchId);
   }, []);
+
+  useEffect(() => {
+    const incidentId = activeIncident?.id || activeIncident?._id;
+    if (!incidentId || activeIncident?.queued || !location) return;
+    const createdAt = new Date(activeIncident.created_at || Date.now()).getTime();
+    if (!Number.isFinite(createdAt) || Date.now() - createdAt > 2 * 60 * 1000) return;
+    if (Date.now() - lastLocationRefinementAtRef.current < 10000) return;
+    lastLocationRefinementAtRef.current = Date.now();
+    apiFetch(`/api/incidents/${incidentId}/location`, {
+      method: "POST",
+      auth: false,
+      headers: incidentAccessToken ? { "x-incident-token": incidentAccessToken } : undefined,
+      body: { lat: location.lat, lng: location.lng, location_source: "gps_refined", location_accuracy: location.location_accuracy },
+    }).then((response) => {
+      setActiveIncident((current) => current && String(current.id || current._id) === String(incidentId)
+        ? { ...current, ...(response.incident || {}), lat: location.lat, lng: location.lng, location_source: "gps_refined" }
+        : current);
+    }).catch((error) => console.error("Location refinement failed:", error.message));
+  }, [location, activeIncident?.queued, activeIncident?.id, activeIncident?._id, activeIncident?.created_at, incidentAccessToken]);
 
   useEffect(() => {
     const incidentId = activeIncident?.id || activeIncident?._id;
@@ -170,40 +227,29 @@ export const PanicPage = () => {
         setHospitalName(nextIncident.nearestFacility || nextIncident.hospital_name);
       }
 
-      if (newStatus === "Dispatched" && previousStatus !== "Dispatched") {
-        if (!dispatchSimStartedRef.current) {
-          addMessage("🚑 Dispatcher activated your case. Help is on the way.");
-          addMessage(
-            "📡 Nearest unit dispatched. Unit is en route. Stay calm.",
-          );
-          setTimeline((prev) => {
-            const next = [...prev];
-            next[1] = { ...next[1], completed: true, active: false };
-            next[2] = { ...next[2], completed: true, active: false };
-            next[3] = { ...next[3], active: true };
-            return next;
-          });
+      if (newStatus !== previousStatus) {
+        const timelineIndex = { Acknowledged: 1, Dispatched: 2, "En route": 3, "On scene": 4, Resolved: 5 }[newStatus];
+        if (timelineIndex !== undefined) {
+          setTimeline((prev) => prev.map((item, index) => ({
+            ...item,
+            completed: index <= timelineIndex || newStatus === "Resolved",
+            active: index === timelineIndex + 1 && newStatus !== "Resolved",
+          })));
         }
-
-        if (dispatchAlertRef.current && !isMuted) {
+        const statusMessages = {
+          Acknowledged: "A dispatcher has taken ownership of your alert.",
+          Dispatched: "A responder accepted your incident. Help is being coordinated.",
+          "En route": "Your responder is travelling to your location.",
+          "On scene": "Your responder has arrived.",
+          Resolved: "Your incident was marked resolved. Stay safe.",
+          Cancelled: "Your alert was cancelled.",
+          "False alarm": "Dispatch confirmed this as a false alarm.",
+        };
+        if (statusMessages[newStatus]) addMessage(statusMessages[newStatus]);
+        if (newStatus === "Dispatched" && dispatchAlertRef.current && !isMuted) {
           dispatchAlertRef.current.volume = 0.8;
-          dispatchAlertRef.current.play().catch(() => { });
+          dispatchAlertRef.current.play().catch(() => {});
         }
-
-        if (!dispatchSimStartedRef.current && locationRef.current) {
-          dispatchSimStartedRef.current = true;
-          startResponderSimulation();
-        }
-      }
-
-      if (newStatus === "Resolved" && previousStatus !== "Resolved") {
-        addMessage("✅ Incident marked resolved by dispatcher. Stay safe.");
-        stopResponderSimulation();
-        dispatchSimStartedRef.current = false;
-        setResponderLocation(null);
-        setTimeline((prev) =>
-          prev.map((t) => ({ ...t, completed: true, active: false })),
-        );
       }
     };
 
@@ -218,6 +264,28 @@ export const PanicPage = () => {
         applyIncidentUpdate(payload.incident);
       } catch (error) {
         console.error("Incident status sync failed:", error.message);
+      }
+      try {
+        const tracking = await apiFetch(`/api/incidents/${incidentId}/responder`, {
+          auth: false,
+          headers: incidentToken ? { "x-incident-token": incidentToken } : undefined,
+        });
+        if (tracking.responder) {
+          const responder = tracking.responder;
+          setResponderLocation(Number.isFinite(Number(responder.lat)) && Number.isFinite(Number(responder.lng))
+            ? { lat: Number(responder.lat), lng: Number(responder.lng) }
+            : null);
+          setVolunteerName(responder.name || null);
+          setDistance(responder.distance_km == null ? null : Number(responder.distance_km).toFixed(1));
+          setEta(responder.estimated_eta_minutes ?? null);
+        } else {
+          setResponderLocation(null);
+          setVolunteerName(null);
+          setDistance(null);
+          setEta(null);
+        }
+      } catch (error) {
+        console.error("Responder tracking sync failed:", error.message);
       }
     };
 
@@ -276,6 +344,25 @@ export const PanicPage = () => {
       ]);
     };
 
+    const handleResponderLocation = (event) => {
+      if (!event || String(event.incidentId || "") !== String(incidentId)) return;
+      const lat = Number(event.lat);
+      const lng = Number(event.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      setResponderLocation({ lat, lng });
+      const R = 6371;
+      const incidentLat = Number(activeIncident.lat);
+      const incidentLng = Number(activeIncident.lng);
+      if (Number.isFinite(incidentLat) && Number.isFinite(incidentLng)) {
+        const dLat = ((incidentLat - lat) * Math.PI) / 180;
+        const dLng = ((incidentLng - lng) * Math.PI) / 180;
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos((lat * Math.PI) / 180) * Math.cos((incidentLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+        const km = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        setDistance(km.toFixed(1));
+        setEta(Math.max(1, Math.ceil(km * 3)));
+      }
+    };
+
     addMessage("🆘 SOS sent. Waiting for a dispatcher to respond...");
     setIncidentStatus(activeIncident.status);
     lastIncidentStatusRef.current = activeIncident.status;
@@ -296,6 +383,7 @@ export const PanicPage = () => {
     socket.on(`incident-${incidentId}`, handleIncidentChannelUpdate);
     socket.on("incident-updated", handleIncidentChannelUpdate);
     socket.on(`message-${incidentId}`, handleMessageChannelUpdate);
+    socket.on("responder-location", handleResponderLocation);
 
     syncIncident();
     loadDispatcherMessages();
@@ -305,118 +393,90 @@ export const PanicPage = () => {
       socket.off(`incident-${incidentId}`, handleIncidentChannelUpdate);
       socket.off("incident-updated", handleIncidentChannelUpdate);
       socket.off(`message-${incidentId}`, handleMessageChannelUpdate);
+      socket.off("responder-location", handleResponderLocation);
       window.clearInterval(statusPoll);
-      stopResponderSimulation();
-      dispatchSimStartedRef.current = false;
     };
   }, [activeIncident?.id, activeIncident?._id, incidentAccessToken]);
 
-  const startResponderSimulation = () => {
-    const currentLocation = locationRef.current || location || (activeIncident?.lat && activeIncident?.lng
-      ? { lat: Number(activeIncident.lat), lng: Number(activeIncident.lng) }
-      : null);
-    if (!currentLocation) return;
-    stopResponderSimulation();
-
-    const startLoc = {
-      lat: currentLocation.lat + 0.01,
-      lng: currentLocation.lng + 0.01,
-    };
-    setResponderLocation(startLoc);
-
-    const steps = 60;
-    let currentStep = 0;
-
-    responderIntervalRef.current = setInterval(() => {
-      currentStep += 1;
-      const progress = currentStep / steps;
-
-      const newLat =
-        startLoc.lat + (currentLocation.lat - startLoc.lat) * progress;
-      const newLng =
-        startLoc.lng + (currentLocation.lng - startLoc.lng) * progress;
-      setResponderLocation({ lat: newLat, lng: newLng });
-
-      const R = 6371;
-      const dLat = ((currentLocation.lat - newLat) * Math.PI) / 180;
-      const dLng = ((currentLocation.lng - newLng) * Math.PI) / 180;
-      const a =
-        Math.sin(dLat / 2) ** 2 +
-        Math.cos((newLat * Math.PI) / 180) *
-        Math.cos((currentLocation.lat * Math.PI) / 180) *
-        Math.sin(dLng / 2) ** 2;
-      const d = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-      setDistance(d.toFixed(2));
-      setEta(Math.ceil(((steps - currentStep) / 60) * 2));
-
-      if (currentStep >= steps) {
-        stopResponderSimulation();
-        setMessages((prev) => [
-          ...prev,
-          {
-            time: new Date().toLocaleTimeString(),
-            text: "📍 Unit has arrived at your location.",
-          },
-        ]);
-        setEta(0);
-        setTimeline((prev) => {
-          const newTimeline = [...prev];
-          const arrivedIndex = newTimeline.findIndex(
-            (t) => t.label === "Arrived",
-          );
-          if (arrivedIndex !== -1) {
-            newTimeline[arrivedIndex].completed = true;
-            newTimeline[arrivedIndex].active = false;
-          }
-          const resolvedIndex = newTimeline.findIndex(
-            (t) => t.label === "Resolved",
-          );
-          if (resolvedIndex !== -1) {
-            newTimeline[resolvedIndex].active = true;
-          }
-          return newTimeline;
-        });
-      }
-    }, 1000);
-  };
-
   const handlePanic = async () => {
-    if (!location) {
-      alert("Acquiring location...");
-      return;
-    }
-
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     try {
       const reporterId = getOrCreateReporterId();
-      const incident = await apiFetch("/api/incidents/public", {
-        method: "POST",
-        auth: false,
-        body: {
+      setSubmissionMessage("Sending your alert…");
+      setSubmissionAttempts(0);
+      const response = await submitPublicAlert({
           type: incidentType,
-          lat: location.lat,
-          lng: location.lng,
+          lat: location?.lat ?? null,
+          lng: location?.lng ?? null,
           reporter_phone: reporterId,
           description: "Panic Button Pressed",
           source: "web",
-        },
-      });
+          location_source: location ? "gps" : "unconfirmed",
+          location_accuracy: location?.location_accuracy,
+          location_landmark: landmark.trim(),
+        }, (attempt) => setSubmissionAttempts(attempt));
 
-      const incidentData = incident.incident || incident;
+      if (response.queued) {
+        setActiveIncident({ queued: true, client_request_id: response.client_request_id, type: incidentType });
+        setSubmissionMessage("Your alert is safely queued and will be sent when the connection returns. Use SMS or call an official number if you need help now.");
+        return;
+      }
+
+      const incidentData = response.incident || response;
       if (incidentData._id && !incidentData.id) {
         incidentData.id = String(incidentData._id);
       }
       if (incidentData.assigned_volunteer_name) {
         setVolunteerName(incidentData.assigned_volunteer_name);
       }
-      if (incident.nearestFacility) {
-        setHospitalName(incident.nearestFacility);
+      if (response.nearestFacility) {
+        setHospitalName(response.nearestFacility);
       }
       setActiveIncident(incidentData);
-      setIncidentAccessToken(incident.incident_access_token || null);
+      setIncidentStatus(incidentData.status || "Pending");
+      setIncidentAccessToken(response.incident_access_token || null);
       setIsCitizenChatOpen(true);
+      setSubmissionMessage(response.message || "Alert received. Help is being notified.");
     } catch (err) {
       console.error("Panic failed:", err);
-      alert("Failed to send alert. Call 911 manually.");
+      setSubmissionMessage(err instanceof AlertSubmissionError
+        ? "We’re still trying to send your alert. You can use SMS or call an official number now."
+        : (err.message || "Could not send the alert. Use SMS or call an official number."));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCloseIncidentView = () => {
+    if (activeIncident?.status === "Resolved" || ["Cancelled", "False alarm"].includes(activeIncident?.status)) resetIncidentView();
+  };
+
+  const handleCancelIncident = async (reason) => {
+    if (activeIncident?.queued) {
+      await removeQueuedAlert(activeIncident.client_request_id);
+      setSubmissionMessage("The queued alert was removed.");
+      setActiveIncident(null);
+      return;
+    }
+    const incidentId = activeIncident?.id || activeIncident?._id;
+    if (!incidentId) return;
+    try {
+      const response = await apiFetch(`/api/incidents/${incidentId}/cancel`, {
+        method: "POST",
+        auth: false,
+        headers: incidentAccessToken ? { "x-incident-token": incidentAccessToken } : undefined,
+        body: { reason },
+      });
+      if (response.review_requested) {
+        setSubmissionMessage("Your false-alarm request was sent to dispatch for review. Your alert remains visible until dispatch confirms.");
+      } else {
+        setActiveIncident(response.incident);
+        setIncidentStatus(response.incident.status);
+        setSubmissionMessage(reason === "no_longer_needed" ? "Dispatch has been notified that help is no longer needed." : "The alert was cancelled during the 5-second window.");
+      }
+    } catch (error) {
+      setSubmissionMessage(error.message || "Could not update the alert. Please contact dispatch.");
     }
   };
 
@@ -452,13 +512,7 @@ export const PanicPage = () => {
                 <Volume2 className="w-4 h-4 text-[#94A3B8]" />
               )}
             </button>
-            <a
-              href="tel:911"
-              className="bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded-xl font-bold text-sm flex items-center gap-2 transition-all"
-            >
-              <PhoneCall className="w-4 h-4" />
-              Call 911
-            </a>
+            {callNumber && <a href={`tel:${callNumber}`} className="bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded-xl font-bold text-sm flex items-center gap-2 transition-all"><PhoneCall className="w-4 h-4" />Call {callNumber}</a>}
           </div>
         </div>
       </header>
@@ -474,8 +528,12 @@ export const PanicPage = () => {
               </p>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 w-full max-w-md">
-              {["Medical", "Fire", "Traffic"].map((type) => (
+            <label className="w-full max-w-md text-left text-xs font-bold text-slate-400">Landmark or area (optional)
+              <input value={landmark} onChange={(event) => setLandmark(event.target.value)} maxLength={240} placeholder="For example, Bole or near the main market" className="mt-1 min-h-12 w-full rounded-xl border border-white/10 bg-slate-900 px-4 text-sm text-white outline-none focus:border-red-500" />
+            </label>
+
+            <div className="grid grid-cols-2 gap-2 w-full max-w-md sm:grid-cols-3">
+              {["Medical", "Fire", "Crime or threat", "Accident", "Disaster", "Unsure"].map((type) => (
                 <button
                   key={type}
                   onClick={() => setIncidentType(type)}
@@ -487,7 +545,10 @@ export const PanicPage = () => {
                   <span className="block text-xl mb-1">
                     {type === "Medical" && "🏥"}
                     {type === "Fire" && "🔥"}
-                    {type === "Traffic" && "🚗"}
+                    {type === "Crime or threat" && "🚔"}
+                    {type === "Accident" && "🚗"}
+                    {type === "Disaster" && "⚠️"}
+                    {type === "Unsure" && "❔"}
                   </span>
                   {type}
                 </button>
@@ -496,8 +557,8 @@ export const PanicPage = () => {
 
             <button
               onClick={handlePanic}
-              disabled={!location}
-              className="relative w-48 h-48 rounded-full bg-gradient-to-br from-red-600 to-red-700 shadow-2xl shadow-red-500/30 flex flex-col items-center justify-center gap-1 hover:scale-105 active:scale-95 transition-all disabled:opacity-50 disabled:grayscale"
+              disabled={isSubmitting}
+              className="relative w-48 h-48 rounded-full bg-gradient-to-br from-red-600 to-red-700 shadow-2xl shadow-red-500/30 flex flex-col items-center justify-center gap-1 hover:scale-105 active:scale-95 transition-all"
             >
               <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.1)_0%,transparent_70%)]" />
               <ShieldAlert className="h-16 w-16 animate-pulse text-white drop-shadow-lg" />
@@ -508,9 +569,9 @@ export const PanicPage = () => {
                 Press for Help
               </span>
               {!location && (
-                <div className="absolute inset-0 rounded-full backdrop-blur-sm bg-black/50 flex items-center justify-center">
+                <div className="pointer-events-none absolute inset-0 rounded-full backdrop-blur-sm bg-black/50 flex items-center justify-center">
                   <span className="text-white font-bold text-xs">
-                    📍 Acquiring...
+                    📍 No GPS yet — alert still sends
                   </span>
                 </div>
               )}
@@ -522,7 +583,20 @@ export const PanicPage = () => {
                 Location acquired • Ready to send
               </div>
             )}
+            {submissionMessage && <p role="status" className="w-full max-w-md rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">{submissionMessage}{submissionAttempts > 0 && <span className="block text-xs text-amber-200">Attempt {submissionAttempts} failed; retrying safely.</span>}</p>}
+            {(submissionAttempts >= 2 || !navigator.onLine) && <div className="flex flex-wrap justify-center gap-2">{smsFallbackNumber && <a className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm font-bold text-emerald-200" href={`sms:${smsFallbackNumber}?body=${smsBody}`}>Send SMS to {smsFallbackNumber}</a>}{callNumber && <a className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm font-bold text-red-200" href={`tel:${callNumber}`}>Call {callNumber}</a>}</div>}
+            {officialNumbers && Object.entries(officialNumbers).filter(([key, value]) => key !== "general" && value).length > 0 && <nav aria-label="Official emergency numbers" className="grid w-full max-w-md grid-cols-2 gap-2">{Object.entries(officialNumbers).filter(([key, value]) => key !== "general" && value).map(([key, value]) => <a key={key} href={`tel:${value}`} className="rounded-lg border border-white/10 px-3 py-2 text-center text-xs font-semibold text-slate-300">{key}: {value}</a>)}</nav>}
           </div>
+        ) : activeIncident.queued ? (
+          <section className="mx-auto max-w-xl rounded-3xl border border-amber-400/30 bg-slate-900 p-6 text-center">
+            <h2 className="text-2xl font-bold">Alert waiting for a connection</h2>
+            <p role="status" className="mt-3 text-sm text-slate-300">{submissionMessage || "Your alert is stored on this device and will be sent when you reconnect."}</p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <button onClick={() => handleCancelIncident("no_longer_needed")} className="min-h-11 rounded-xl border border-white/20 px-4 py-2 text-sm font-bold">Remove queued alert</button>
+              {smsFallbackNumber && <a href={`sms:${smsFallbackNumber}?body=${smsBody}`} className="min-h-11 rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold">Send SMS to {smsFallbackNumber}</a>}
+              {callNumber && <a href={`tel:${callNumber}`} className="min-h-11 rounded-xl bg-red-600 px-4 py-3 text-sm font-bold">Call {callNumber}</a>}
+            </div>
+          </section>
         ) : (
           // Active Incident View
           <div className="flex gap-4 items-start ml-25" >
@@ -544,11 +618,14 @@ export const PanicPage = () => {
                       <div className="flex items-center gap-2">
                         <div className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
                         <span className="text-sm font-semibold text-[#10B981]">
-                          {incidentStatus === "Dispatched"
-                            ? "Volunteer En Route"
-                            : incidentStatus === "Resolved"
-                              ? "Incident Resolved"
-                              : "Waiting for Dispatcher"}
+                          {incidentStatus === "Acknowledged" ? "Dispatcher assigned"
+                            : incidentStatus === "Dispatched" ? "Responder accepted"
+                              : incidentStatus === "En route" ? "Responder en route"
+                                : incidentStatus === "On scene" ? "Responder arrived"
+                                  : incidentStatus === "Resolved" ? "Incident resolved"
+                                    : incidentStatus === "Cancelled" ? "Alert cancelled"
+                                      : incidentStatus === "False alarm" ? "False alarm confirmed"
+                                        : "Waiting for Dispatcher"}
                         </span>
                       </div>
                       {eta && (
@@ -564,14 +641,18 @@ export const PanicPage = () => {
                       )}
                     </div>
                   </div>
-                  <button
-                    onClick={resetIncidentView}
-                    className="text-xs text-[#94A3B8] hover:text-white transition-colors"
-                  >
-                    Cancel
-                  </button>
+                  {(["Resolved", "Cancelled", "False alarm"].includes(incidentStatus)) && <button onClick={handleCloseIncidentView} className="min-h-11 rounded-lg border border-white/20 px-3 text-xs font-bold text-slate-300 hover:text-white">Close</button>}
                 </div>
               </div>
+
+              {submissionMessage && <p role="status" className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">{submissionMessage}</p>}
+              {!(["Resolved", "Cancelled", "False alarm"].includes(incidentStatus)) && <section className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/70 p-4" aria-label="Alert cancellation options">
+                {cancelSeconds > 0
+                  ? <button onClick={() => handleCancelIncident("false_alarm")} className="min-h-11 rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold">Cancel alert · {cancelSeconds}s left</button>
+                  : <><button onClick={() => handleCancelIncident("no_longer_needed")} className="min-h-11 rounded-xl border border-white/20 px-4 py-2 text-sm font-bold">No longer needed</button><button onClick={() => handleCancelIncident("false_alarm")} className="min-h-11 rounded-xl border border-amber-400/40 px-4 py-2 text-sm font-bold text-amber-200">Request false-alarm review</button></>}
+                {smsFallbackNumber && <a href={`sms:${smsFallbackNumber}?body=${smsBody}`} className="min-h-11 rounded-xl border border-emerald-500/40 px-4 py-2 text-sm font-bold text-emerald-200">SMS fallback</a>}
+                {callNumber && <a href={`tel:${callNumber}`} className="min-h-11 rounded-xl border border-red-500/40 px-4 py-2 text-sm font-bold text-red-200">Call {callNumber}</a>}
+              </section>}
 
               {/* Map */}
               <div
@@ -590,17 +671,14 @@ export const PanicPage = () => {
                 <div
                   className={`relative ${mapExpanded ? "h-full" : "h-[300px]"}`}
                 >
-                  <IncidentMap
-                    userLocation={location && [location.lat, location.lng]}
-                    activeIncident={activeIncident}
-                    ambulanceLocation={
-                      responderLocation && [
-                        responderLocation.lat,
-                        responderLocation.lng,
-                      ]
-                    }
-                    className="h-full rounded-3xl border-0 shadow-none"
-                  />
+                  {activeIncident.lat != null && activeIncident.lng != null
+                    ? <IncidentMap
+                      userLocation={location && [location.lat, location.lng]}
+                      activeIncident={activeIncident}
+                      ambulanceLocation={responderLocation && [responderLocation.lat, responderLocation.lng]}
+                      className="h-full rounded-3xl border-0 shadow-none"
+                    />
+                    : <div className="grid h-full place-items-center bg-slate-900 p-6 text-center text-sm text-amber-100"><div><MapPin className="mx-auto mb-2 h-8 w-8" /><p>Location not confirmed yet.</p><p className="mt-1 text-slate-300">{activeIncident.location_landmark || "Dispatch will contact you to confirm the location."}</p></div></div>}
                   <button
                     onClick={() => setMapExpanded(!mapExpanded)}
                     className="absolute top-4 left-4 p-2 rounded-xl bg-black/50 backdrop-blur-sm border border-white/10 hover:bg-black/70 transition-colors"
@@ -763,13 +841,13 @@ export const PanicPage = () => {
                   <span className="text-xs text-[#94A3B8]">First Aid</span>
                 </Link>
 
-                <a
-                  href="tel:911"
+                {callNumber && <a
+                  href={`tel:${callNumber}`}
                   className="p-4 rounded-2xl bg-red-600 hover:bg-red-500 transition-all flex flex-col items-center gap-1"
                 >
                   <PhoneCall className="w-5 h-5 text-white" />
-                  <span className="text-xs text-white">Emergency</span>
-                </a>
+                  <span className="text-xs text-white">Call {callNumber}</span>
+                </a>}
               </div>
             </div>
 

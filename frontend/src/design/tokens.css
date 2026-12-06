@@ -1,0 +1,57 @@
+@theme {
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+
+  --color-alert: #c62828;
+  --color-alert-hover: #a61f1f;
+  --color-accent: #1d4ed8;
+  --color-success: #2e7d32;
+  --color-warning: #b45309;
+  --color-page: #ffffff;
+  --color-surface: #f6f7f9;
+  --color-border: #d9dce1;
+  --color-foreground: #111827;
+  --color-muted: #4b5563;
+  --color-staff-page: #0f1419;
+  --color-staff-surface: #1a212a;
+  --color-staff-border: #2b3440;
+  --color-staff-foreground: #e8eaed;
+  --color-staff-muted: #a0a7b1;
+  --color-severity-low: #4b5563;
+  --color-severity-moderate: #1d4ed8;
+  --color-severity-urgent: #b45309;
+  --color-severity-serious: #c2410c;
+  --color-severity-critical: #c62828;
+
+  --breakpoint-mobile: 360px;
+  --breakpoint-tablet: 768px;
+  --breakpoint-desktop: 1280px;
+}
+
+:root {
+  color-scheme: light;
+  color: #111827;
+  background-color: #ffffff;
+  --space-unit: 4px;
+  --radius-card: 12px;
+  --radius-button: 10px;
+  --touch-target-min: 48px;
+}
+
+[data-theme="staff"] {
+  color-scheme: dark;
+  color: #e8eaed;
+  background-color: #0f1419;
+  --touch-target-min: 40px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

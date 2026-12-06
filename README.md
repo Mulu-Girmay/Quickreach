@@ -35,7 +35,7 @@ QuickReach is an emergency incident reporting and dispatch platform built for lo
 
 ### What's real vs. what's still a demo
 
-- **Real-time ambulance/volunteer tracking on the map** — 🟡 the backend exposes reporter-token-protected responder position and ETA estimates and streams location events; the existing map animation still needs frontend wiring.
+- **Real-time volunteer tracking on the map** — ✅ the web panic page and Flutter live-status page use reporter-token-protected location updates, Socket.IO events, and polling refresh. ETA is still a straight-line estimate.
 - **IVR (voice) reporting** — 🟡 there's a UI component that simulates what an IVR call flow would look like for demo purposes; it doesn't place real calls or create real incidents.
 - **Video calls** — ✅ real. The video SOS feature embeds an actual Jitsi Meet video room per incident.
 - **Chat encryption** — ❌ not implemented. Chat runs over standard HTTPS/WSS transport encryption only, no end-to-end encryption layer.
@@ -94,8 +94,8 @@ The web dispatcher/volunteer clients authenticate their Socket.io connection wit
 | Live chat with dispatch, scoped to your own incident | ✅ |
 | Video call with a responder | ✅ |
 | First Aid guide (CPR, bleeding control, etc.) | ✅ |
-| Live "ambulance approaching" map animation | 🟡 cosmetic only — not driven by the real responder's location yet |
-| Real-time status updates on mobile | ❌ mobile only refreshes on manual pull-to-refresh, no push/poll while an incident is active |
+| Citizen web map with real responder position | ✅ |
+| Mobile live status and responder map | ✅ Socket.IO updates with 10-second polling fallback |
 
 ### For Dispatchers 🎛️
 
@@ -110,6 +110,9 @@ The web dispatcher/volunteer clients authenticate their Socket.io connection wit
 | Automated incident priority/triage scoring and dispatcher override | ✅ |
 | "Top reporters" leaderboard | Removed to protect people reporting repeated emergencies |
 | Abuse safeguards: velocity flags, dispatcher callback, phone verification, time-limited strikes, and super-admin review | ✅ |
+| Facility bed freshness warning after 12 hours | ✅ |
+| Agency and date-filtered analytics | ✅ |
+| Volunteer skill selection, safety checklist, navigation and help request | ✅ |
 
 ### For Volunteers 🚑
 
@@ -239,6 +242,7 @@ All endpoints are prefixed with the backend's base URL. Auth-required endpoints 
 | POST | `/api/auth/login` | none | Log in (rate-limited) |
 | POST | `/api/auth/admin/create-user` | admin | Create a dispatcher/admin account |
 | POST | `/api/incidents/public` | none | Create an incident (panic button; rate-limited) |
+| GET | `/api/settings/public` | none | Configured official emergency numbers and SMS fallback number |
 | GET | `/api/incidents` | volunteer/dispatcher/admin | List incidents (phone numbers masked for volunteers) |
 | GET | `/api/incidents/:id` | incident access token or team | Get one incident |
 | GET | `/api/incidents/:id/recommendation` | dispatcher/admin | Nearest hospital + ETA + capacity |
@@ -253,6 +257,8 @@ All endpoints are prefixed with the backend's base URL. Auth-required endpoints 
 | PATCH | `/api/volunteers/:id/approval` | dispatcher/admin | Approve/reject a volunteer |
 | GET | `/api/volunteers/me` | volunteer/dispatcher/admin | Own profile |
 | PATCH | `/api/volunteers/me/status` | volunteer/dispatcher/admin | Update online status + GPS |
+| GET | `/api/volunteers/me/history` | volunteer | Personal response history |
+| POST | `/api/volunteers/me/help` | volunteer | Alert dispatchers with the volunteer's current location |
 | GET | `/api/messages/:incidentId` | incident access token or team | Get chat messages |
 | POST | `/api/messages` | incident access token or team | Send a chat message |
 | GET | `/api/analytics/overview` | dispatcher/admin | Dashboard metrics |
@@ -308,13 +314,12 @@ Incident velocity counters use Redis when available and a TTL-based process-loca
 
 ## ⚠️ Known Limitations
 
-- The current map UI still needs wiring to the real responder tracking endpoint and Socket.IO location events.
-- Mobile app has no real-time connection to the backend; incident status only updates on manual pull-to-refresh.
 - Estimated responder ETA is a straight-line approximation, not a routing-provider ETA.
 - No chat encryption beyond standard transport-layer HTTPS/WSS.
-- Duplicate merge and cancellation flows are implemented server-side; their citizen and dispatcher UI flows still need review.
-- The backend returns abuse flags and restriction details, but the citizen frontend still needs to present the 30-minute form limit, phone-code flow, and dispatcher callback status clearly.
-- Hospital capacity data has no freshness indicator; a dispatcher has no way to tell if `available_beds` is current or stale.
+- The configured official numbers and SMS fallback number must be supplied and verified for the deployment region before launch.
+- Phone-code verification and dispatcher callback requirements still need complete citizen-facing flows; the backend endpoints and safeguards are present.
+- Agency management, incident handoff, audit export, FCM delivery, and Amharic localization still need end-to-end UI work.
+- Legal review, real agency partnerships and a supervised pilot remain future work.
 
 ---
 

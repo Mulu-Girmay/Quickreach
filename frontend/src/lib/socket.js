@@ -12,21 +12,19 @@ export const getSocket = () => {
   if (!socketInstance) {
     socketInstance = io(SOCKET_BASE || window.location.origin, {
       autoConnect: false,
+      reconnection: false,
       transports: ["websocket", "polling"],
-      auth: (cb) => {
+      auth: (callback) => {
         const token = localStorage.getItem("quickreach_auth_token");
-        cb({ token: token || null });
+        callback({ token: token || null });
       },
     });
   }
-
   return socketInstance;
 };
 
 export const connectSocket = () => {
   const socket = getSocket();
-  if (!socket.connected) {
-    socket.connect();
-  }
+  if (!socket.connected) socket.connect();
   return socket;
 };

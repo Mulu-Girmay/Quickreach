@@ -172,6 +172,17 @@ class CitizenRepository {
     return incident;
   }
 
+  Future<Map<String, dynamic>?> fetchResponderDetails(String incidentId) async {
+    final token = await getIncidentAccessToken(incidentId) ?? incidentId;
+    final response = await _dio.get(
+      "/api/incidents/$incidentId/responder",
+      options: Options(headers: {"x-incident-token": token}),
+    );
+    final data = Map<String, dynamic>.from(response.data as Map);
+    final responder = data["responder"];
+    return responder is Map ? Map<String, dynamic>.from(responder) : null;
+  }
+
   Future<List<Map<String, dynamic>>> fetchIncidentMessages(
     String incidentId,
   ) async {
