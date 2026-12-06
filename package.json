@@ -1,0 +1,8 @@
+{
+  "name": "quickreach",
+  "private": true,
+  "scripts": {
+    "postinstall": "npm ci --prefix backend",
+    "start": "npm start --prefix backend"
+  }
+}
