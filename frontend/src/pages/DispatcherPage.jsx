@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useAuth } from "../components/AuthProvider";
 import { useNotifications } from "../components/NotificationSystem";
 import { IncidentMap } from "../components/IncidentMap";
@@ -16,14 +16,8 @@ import {
   Languages,
   Volume2,
   VolumeX,
-  LayoutDashboard,
   ListChecks,
   Users,
-  Hospital,
-  BarChart3,
-  ChevronLeft,
-  ChevronRight,
-  LogOut,
 } from "lucide-react";
 import { EmergencyChat } from "../components/EmergencyChat";
 import { IVRSimulator } from "../components/IVRSimulator";
@@ -33,6 +27,7 @@ import { apiFetch } from "../lib/api";
 import { connectSocket } from "../lib/socket";
 import { CurrentIncident } from "./components/CurrentIncident";
 import { VolunteerManagementTab } from "./components/VolunteerManagementTab";
+import { DispatcherSidebar } from "../components/DispatcherSidebar";
 
 const ALERT_SOUND_URL =
   "https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3"; // Urgent Emergency Alarm
@@ -40,9 +35,7 @@ const DISPATCH_SOUND_URL =
   "https://assets.mixkit.co/active_storage/sfx/2536/2536-preview.mp3"; // Professional Dispatch "Chirp"
 
 export const DispatcherPage = () => {
-  const navigate = useNavigate();
-  const { user, signOut } = useAuth();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { user } = useAuth();
   const [incidents, setIncidents] = useState([]);
   const [hospitals, setHospitals] = useState([]);
   const [volunteers, setVolunteers] = useState([]);
@@ -475,91 +468,20 @@ export const DispatcherPage = () => {
     .slice(0, 5);
 
   return (
-    <div className="emergency-shell flex min-h-screen lg:h-screen flex-col lg:flex-row bg-[#0f1419] overflow-hidden font-sans text-slate-100">
+    <div className="emergency-shell flex min-h-screen flex-col md:h-screen md:flex-row bg-[#0f1419] overflow-hidden font-sans text-slate-100">
       {volunteerHelpRequests.length > 0 && <section aria-live="assertive" className="fixed inset-x-3 top-3 z-[1200] mx-auto max-w-2xl space-y-2">
         {volunteerHelpRequests.map((request) => <article key={request.request_id || `${request.volunteer_id}-${request.created_at}`} className="flex items-center justify-between gap-3 rounded-xl border border-red-400/50 bg-red-950 p-4 text-white shadow-2xl">
           <div><p className="font-bold">Volunteer needs help: {request.volunteer_name}</p><p className="text-xs text-red-100">Location: {Number(request.lat).toFixed(5)}, {Number(request.lng).toFixed(5)}</p></div>
           <div className="flex shrink-0 items-center gap-2"><a href={`https://www.google.com/maps?q=${request.lat},${request.lng}`} target="_blank" rel="noreferrer" className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-red-950">Open map</a><button aria-label="Resolve help request" onClick={async () => { if (request.request_id) await apiFetch(`/api/volunteers/help-requests/${request.request_id}`, { method: "PATCH", body: { status: "resolved" } }); setVolunteerHelpRequests((items) => items.filter((item) => item !== request)); }} className="rounded-lg border border-white/30 px-3 py-2 text-xs">Resolved</button></div>
         </article>)}
       </section>}
-      <aside className={cn("flex shrink-0 flex-col border-b border-slate-800 bg-[#1a212a] p-2 lg:h-full lg:border-b-0 lg:border-r", sidebarCollapsed ? "lg:w-[72px]" : "lg:w-[172px]")}>
-        <div className="flex items-center justify-between border-b border-slate-800 p-2 pb-4">
-          {!sidebarCollapsed && <div><p className="font-black text-white">QUICKREACH</p><p className="text-[9px] font-black uppercase tracking-widest text-red-500">Operations</p></div>}
-          <div className="flex items-center gap-1"><button onClick={toggleSound} className="rounded-lg bg-slate-800 p-2 text-red-500 hover:bg-slate-700" title={isSoundEnabled ? "Mute alerts" : "Enable sound alerts"}>{isSoundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button><button onClick={() => setSidebarCollapsed((value) => !value)} className="rounded-lg bg-slate-800 p-2 text-slate-400 hover:text-white">{sidebarCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}</button></div>
-        </div>
-        <nav className="flex flex-1 gap-1 overflow-x-auto py-3 lg:block lg:space-y-2 lg:overflow-visible">
-          {[
-            ["Dashboard", LayoutDashboard, "/dashboard", false],
-            ["Incidents", ListChecks, null, activeMainTab === "incidents"],
-            ["Manage Volunteers", Users, null, activeMainTab === "volunteers"],
-            ["Manage Hospitals", Hospital, "/hospitals", false],
-            ["Analytics", BarChart3, "/analytics", false],
-          ].map(([label, Icon, path, isActive]) => (
-            <button
-              key={label}
-              onClick={() => {
-                if (path) navigate(path);
-                else if (label === "Incidents") setActiveMainTab("incidents");
-                else if (label === "Manage Volunteers") setActiveMainTab("volunteers");
-              }}
-              className={cn(
-                "flex min-w-max items-center gap-2 rounded-lg px-2.5 py-2.5 text-left text-[11px] font-semibold transition-colors lg:w-full",
-                isActive
-                  ? "bg-blue-700 text-white"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white",
-              )}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              {!sidebarCollapsed && label}
-            </button>
-          ))}
-        </nav>
-        {!sidebarCollapsed && (
-          <div className="mb-2 flex items-center gap-3 rounded-2xl bg-slate-800/80 p-3 border border-white/5">
-            {user?.avatar ? (
-              <img
-                src={user.avatar}
-                alt={user.name || "Dispatcher"}
-                className="h-9 w-9 rounded-xl object-cover shrink-0 border border-white/10"
-              />
-            ) : (
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-red-500/20 to-slate-800 border border-red-500/30 text-xs font-black text-red-400">
-                {(() => {
-                  const name = user?.name;
-                  const email = user?.email;
-                  if (name && name.trim()) {
-                    const parts = name.trim().split(/\s+/);
-                    if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-                    return name.slice(0, 2).toUpperCase();
-                  }
-                  if (email) return email.slice(0, 2).toUpperCase();
-                  return "DI";
-                })()}
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-bold text-white" title={user?.name || user?.email}>
-                {user?.name || user?.email?.split("@")[0] || "Dispatcher"}
-              </p>
-              <p className="text-[9px] font-black uppercase tracking-widest text-red-400">
-                {user?.role || "Dispatcher"}
-              </p>
-              {user?.email && (
-                <p className="truncate text-[10px] text-slate-400" title={user.email}>
-                  {user.email}
-                </p>
-              )}
-            </div>
-          </div>
-        )}
-        <button onClick={signOut} className="flex items-center justify-center gap-2 rounded-xl p-2 text-xs font-bold text-slate-500 hover:bg-slate-800 hover:text-white"><LogOut className="h-4 w-4" />{!sidebarCollapsed && "Sign out"}</button>
-      </aside>
+      <DispatcherSidebar />
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {/* Top Tab Switcher */}
         <header className="flex min-h-12 items-center justify-between gap-2 border-b border-slate-800 bg-[#1a212a] px-3 py-1.5 shrink-0 z-30">
           <div className="flex min-w-0 items-center gap-2">
-            <div className="mr-1 hidden items-center gap-2 sm:flex">
-              <span className="text-sm font-bold text-slate-100">{user?.agency_name || "Health Agency"}</span>
+            <div className="mr-1 flex min-w-0 items-center gap-2">
+              <span className="max-w-[110px] truncate text-xs font-bold text-slate-100 sm:max-w-none sm:text-sm">{user?.agency_name || "Health Agency"}</span>
               <span className="inline-flex items-center gap-1 rounded-full bg-green-900/60 px-2 py-1 text-[9px] font-semibold text-green-200"><span className="h-1.5 w-1.5 rounded-full bg-green-400" />Connected</span>
             </div>
             <button
@@ -617,6 +539,17 @@ export const DispatcherPage = () => {
                 {volunteers.filter((v) => v.is_online).length} online
               </span>
             </div>
+            <button
+              type="button"
+              onClick={toggleSound}
+              aria-label={isSoundEnabled ? "Mute incident alerts" : "Enable incident alert sound"}
+              title={isSoundEnabled ? "Mute incident alerts" : "Enable incident alert sound"}
+              className={cn("inline-flex min-h-9 items-center gap-2 rounded-lg border px-2.5 text-xs font-semibold", hasUnacknowledgedSOS && !isSoundEnabled ? "border-red-500 bg-red-950 text-red-100" : "border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800")}
+            >
+              {isSoundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+              <span className="hidden sm:inline">{isSoundEnabled ? "Sound on" : "Sound off"}</span>
+              {hasUnacknowledgedSOS && !isSoundEnabled && <span className="h-2 w-2 animate-pulse rounded-full bg-red-400" />}
+            </button>
           </div>
         </header>
 

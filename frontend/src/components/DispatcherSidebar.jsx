@@ -3,11 +3,11 @@ import { BarChart3, Hospital, LayoutDashboard, ListChecks, Users } from "lucide-
 import { AppSidebar } from "./AppSidebar";
 
 export function DispatcherSidebar() {
-  return <AppSidebar roleLabel="Operations" items={[
-    { label: "Dashboard", icon: LayoutDashboard, to: "/dashboard" },
-    { label: "Incidents", icon: ListChecks, to: "/incidents" },
-    { label: "Manage Volunteers", icon: Users, to: "/volunteers" },
-    { label: "Manage Hospitals", icon: Hospital, to: "/hospitals" },
-    { label: "Analytics", icon: BarChart3, to: "/analytics" },
+  return <AppSidebar roleLabel="Agency" items={[
+    { label: "Overview", icon: LayoutDashboard, to: "/dashboard" },
+    { label: "Incident queue", icon: ListChecks, to: "/incidents" },
+    { label: "Volunteer approvals", icon: Users, to: "/volunteers" },
+    { label: "Facilities & beds", icon: Hospital, to: "/hospitals" },
+    { label: "Agency analytics", icon: BarChart3, to: "/analytics" },
   ]} />;
 }
