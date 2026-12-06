@@ -107,11 +107,11 @@ export function AuthProvider({ children }) {
     return { data: payload, error: null };
   }, [persistAuth]);
 
-  const signUp = useCallback(async ({ email, password, name, skills, credentials, phone }) => {
+  const signUp = useCallback(async ({ email, password, name, skills, credentials, phone, account_type }) => {
     const payload = await apiFetch("/api/auth/register", {
       method: "POST",
       auth: false,
-      body: { email, password, name, skills, credentials, phone },
+      body: { email, password, name, skills, credentials, phone, account_type },
     });
 
     const authenticatedUser = payload.user || payload.volunteer || null;

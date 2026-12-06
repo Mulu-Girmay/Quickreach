@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const { User, Agency } = require("../../models");
 const { enqueueEmail } = require("../../queues/emailQueue");
-const { putToken, takeToken, checkWindowLimit } = require("./tokenStore");
+const { putToken, takeToken, getToken, checkWindowLimit } = require("./tokenStore");
 const { revokeAllUserRefreshTokens } = require("../../lib/auth");
 const messages = require("../../config/messages");
 
@@ -148,6 +148,15 @@ const resendDispatcherInvite = async (user) => {
   return true;
 };
 
+const getDispatcherInvitePreview = async (rawToken) => {
+  const userId = await getToken("invite", rawToken);
+  if (!userId) return null;
+  const user = await User.findById(userId).select("name email role agency_id email_verified status").lean();
+  if (!user || user.role !== "dispatcher" || user.email_verified || user.status === "suspended") return null;
+  const agency = await Agency.findById(user.agency_id).select("name").lean();
+  return { name: user.name, email: user.email, role: user.role, agency_name: agency?.name || "Assigned agency" };
+};
+
 const activateInvitation = async (token, password) => {
   if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
     const error = new Error("Password must be at least 8 characters");
@@ -179,5 +188,6 @@ module.exports = {
   resetPassword,
   inviteDispatcher,
   resendDispatcherInvite,
+  getDispatcherInvitePreview,
   activateInvitation,
 };

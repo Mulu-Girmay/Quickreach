@@ -91,6 +91,11 @@ const SuperAdminConsole = lazy(() =>
   import("./pages/SuperAdminConsole").then((module) => ({ default: module.SuperAdminConsole })),
 );
 const PrivacyPage = lazy(() => import("./design/PrivacyPage"));
+const TermsPage = lazy(() => import("./design/TermsPage"));
+const VerifyEmailPage = lazy(() => import("./pages/AccountFlowPages").then((module) => ({ default: module.VerifyEmailPage })));
+const ForgotPasswordPage = lazy(() => import("./pages/AccountFlowPages").then((module) => ({ default: module.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => import("./pages/AccountFlowPages").then((module) => ({ default: module.ResetPasswordPage })));
+const ActivateInvitationPage = lazy(() => import("./pages/AccountFlowPages").then((module) => ({ default: module.ActivateInvitationPage })));
 const USSDSimulator = lazy(() =>
   import("./components/USSDSimulator").then((module) => ({
     default: module.USSDSimulator,
@@ -176,6 +181,11 @@ function RoutedApp() {
               />
               <Route path="/first-aid" element={<FirstAidPage />} />
               <Route path="/privacy" element={<PrivacyPage />} />
+              <Route path="/terms" element={<TermsPage />} />
+              <Route path="/verify-email" element={<VerifyEmailPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/activate" element={<ActivateInvitationPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/signup" element={<SignupPage />} />
               <Route path="/unauthorized" element={<UnauthorizedPage />} />

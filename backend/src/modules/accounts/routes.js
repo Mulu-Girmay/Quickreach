@@ -20,6 +20,7 @@ const {
   requestPasswordReset,
   resetPassword,
   activateInvitation,
+  getDispatcherInvitePreview,
 } = require("./service");
 const { getEmailPreviews } = require("../../integrations/mailer");
 const messages = require("../../config/messages");
@@ -205,6 +206,17 @@ router.post("/activate", async (req, res) => {
     return res.json({ success: true, user: safeUser(user) });
   } catch (err) {
     return res.status(err.status || 503).json({ error: err.status ? err.message : "Account activation is temporarily unavailable" });
+  }
+});
+
+router.get("/invite-preview", async (req, res) => {
+  try {
+    const invite = await getDispatcherInvitePreview(req.query?.token);
+    if (!invite) return res.status(400).json({ error: messages.renderMessage("auth.token.invalid") });
+    return res.json({ invite });
+  } catch (err) {
+    console.error("Invitation preview error:", err);
+    return res.status(503).json({ error: "Invitation details are temporarily unavailable" });
   }
 });
 

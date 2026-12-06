@@ -185,6 +185,10 @@ export function PublicShell({
             <Link to="/privacy" className="underline underline-offset-2">
               {t("app.privacy")}
             </Link>
+            <span aria-hidden="true"> · </span>
+            <Link to="/terms" className="underline underline-offset-2">
+              Terms of use
+            </Link>
           </p>
         </footer>
       )}

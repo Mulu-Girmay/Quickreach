@@ -41,6 +41,21 @@ const takeToken = async (namespace, rawToken) => {
   return record.value;
 };
 
+const getToken = async (namespace, rawToken) => {
+  const key = `quickreach:${namespace}:${digest(rawToken)}`;
+  const client = redisClient();
+  if (client) {
+    const value = await client.get(key);
+    return value ? String(value) : null;
+  }
+  const record = memoryTokens.get(key);
+  if (!record || record.expiresAt <= Date.now()) {
+    memoryTokens.delete(key);
+    return null;
+  }
+  return record.value;
+};
+
 const checkWindowLimit = async (namespace, identity, limit, windowSeconds) => {
   const key = `quickreach:${namespace}:${digest(identity)}`;
   const client = redisClient();
@@ -64,4 +79,4 @@ const clearMemoryAccountTokens = () => {
   memoryCounters.clear();
 };
 
-module.exports = { putToken, takeToken, checkWindowLimit, digest, clearMemoryAccountTokens };
+module.exports = { putToken, takeToken, getToken, checkWindowLimit, digest, clearMemoryAccountTokens };
