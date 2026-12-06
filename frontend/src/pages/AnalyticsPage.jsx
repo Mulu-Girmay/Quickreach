@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, BarChart3, Building2, CheckCircle2, Clock3, Layers } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { useAuth } from "../components/AuthProvider";
+import { AppAlert } from "../design/ui";
 
 const INCIDENT_TYPES = ["Medical", "Fire", "Crime or threat", "Accident", "Disaster", "Unsure"];
 
@@ -101,7 +102,16 @@ export function AnalyticsPage() {
           <button className="min-h-11 self-end rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white hover:opacity-90">Apply filters</button>
         </form>
 
-        {error && <p role="alert" className="mb-4 rounded-xl border border-alert/30 bg-alert/10 p-3 text-sm text-alert">{error}</p>}
+        {error && (
+          <AppAlert
+            variant="error"
+            title="Analytics unavailable"
+            message={error}
+            onRetry={() => void load()}
+            onDismiss={() => setError("")}
+            className="mb-4"
+          />
+        )}
         {staleFacilities.length > 0 && (
           <div role="status" className="mb-4 flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />

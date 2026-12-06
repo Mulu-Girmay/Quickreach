@@ -53,4 +53,16 @@ describe("API client", () => {
     ).rejects.toThrow();
     expect(window.localStorage.getItem("quickreach_auth_user")).toBeTruthy();
   });
+
+  it("maps raw HTTP 404 errors without a JSON body to a user-friendly message", async () => {
+    server.use(
+      http.get("*/api/missing-endpoint", () =>
+        new HttpResponse("Not found", { status: 404 }),
+      ),
+    );
+
+    await expect(
+      apiRequest({ method: "GET", url: "/api/missing-endpoint" }),
+    ).rejects.toThrow("The requested service or record could not be found");
+  });
 });

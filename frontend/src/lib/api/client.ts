@@ -98,6 +98,42 @@ async function refreshAccessToken(): Promise<void> {
   );
 }
 
+function getFriendlyErrorMessage(
+  error: AxiosError<{ error?: string; message?: string }>,
+): string {
+  const serverMessage =
+    error.response?.data?.error || error.response?.data?.message;
+  if (typeof serverMessage === "string" && serverMessage.trim()) {
+    return serverMessage.trim();
+  }
+
+  const status = error.response?.status;
+  if (!status) {
+    return "Unable to connect to the server. Check your internet connection and try again.";
+  }
+  switch (status) {
+    case 400:
+      return "Please check the information you entered and try again.";
+    case 401:
+      return "Your session has expired. Please sign in again.";
+    case 403:
+      return "You do not have permission to perform this action.";
+    case 404:
+      return "The requested service or record could not be found. Please refresh and try again.";
+    case 408:
+      return "The request took too long. Please check your connection and try again.";
+    case 409:
+      return "This record changed before your update finished. Please refresh and try again.";
+    case 429:
+      return "Too many requests right now. Please wait a moment and try again.";
+    default:
+      if (status >= 500) {
+        return "Our server is temporarily unavailable. Please try again in a moment.";
+      }
+      return i18n.t("errors.requestFailed");
+  }
+}
+
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<{ error?: string; message?: string }>) => {
@@ -126,11 +162,7 @@ apiClient.interceptors.response.use(
       }
     }
 
-    const message =
-      error.response?.data?.error ||
-      error.response?.data?.message ||
-      error.message ||
-      i18n.t("errors.requestFailed");
+    const message = getFriendlyErrorMessage(error);
     const status = error.response?.status;
     const retryable =
       !status || status >= 500 || status === 408 || status === 429;

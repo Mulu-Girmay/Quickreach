@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Building2, MapPin, Pencil, Plus, Save, X } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { AppAlert } from "../design/ui";
 
 const emptyForm = { agency_id: "", name: "", lat: "", lng: "", capacity: "", available_beds: "", contact: "" };
 
@@ -15,13 +16,28 @@ export function HospitalManagementPage() {
 
   const loadFacilities = useCallback(async () => {
     try {
-      const agencyPayload = await apiFetch("/api/agencies");
-      const availableAgencies = agencyPayload.agencies || [];
+      let availableAgencies = [];
+      try {
+        const agencyPayload = await apiFetch("/api/agencies");
+        availableAgencies = agencyPayload.agencies || [];
+      } catch (agencyError) {
+        if (agencyError?.status !== 404) throw agencyError;
+      }
       setAgencies(availableAgencies);
       if (availableAgencies.length) {
         setLegacyMode(false);
-        const responses = await Promise.all(availableAgencies.map((agency) => apiFetch(`/api/agencies/${agency._id}/facilities`)));
-        setFacilities(responses.flatMap((response) => response.facilities || []));
+        const results = await Promise.allSettled(
+          availableAgencies.map((agency) => apiFetch(`/api/agencies/${agency._id}/facilities`)),
+        );
+        const loaded = results
+          .filter((result) => result.status === "fulfilled")
+          .flatMap((result) => result.value.facilities || []);
+        const allFailed = results.length > 0 && results.every((result) => result.status === "rejected");
+        if (allFailed) {
+          const firstFailure = results.find((result) => result.status === "rejected");
+          throw firstFailure?.reason || new Error("Could not load facilities.");
+        }
+        setFacilities(loaded);
       } else {
         setLegacyMode(true);
         const payload = await apiFetch("/api/hospitals");
@@ -29,7 +45,7 @@ export function HospitalManagementPage() {
       }
       setError("");
     } catch (loadError) {
-      setError(loadError.message || "Could not load facilities.");
+      setError(loadError.message || "Could not load facilities right now.");
     }
   }, []);
 
@@ -89,7 +105,16 @@ export function HospitalManagementPage() {
           </button>
         </div>
 
-        {error && <p role="alert" className="mb-5 rounded-xl border border-alert/30 bg-alert/10 p-4 text-sm text-alert">{error}</p>}
+        {error && (
+          <AppAlert
+            variant="error"
+            title="Facilities unavailable"
+            message={error}
+            onRetry={() => void loadFacilities()}
+            onDismiss={() => setError("")}
+            className="mb-5"
+          />
+        )}
 
         {showForm && (
           <form onSubmit={submit} className="mb-6 rounded-2xl border border-border bg-surface p-5">

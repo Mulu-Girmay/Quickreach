@@ -52,6 +52,46 @@ export const handlers = [
       ),
     }),
   ),
+  http.post("*/api/agencies/:agencyId/facilities", async ({ params, request }) => {
+    const body = (await request.json()) as Record<string, unknown>;
+    return HttpResponse.json(
+      {
+        facility: {
+          ...body,
+          _id: `demo-facility-${Date.now()}`,
+          agency_id: params.agencyId,
+          capacity_updated_at: new Date().toISOString(),
+        },
+      },
+      { status: 201 },
+    );
+  }),
+  http.patch("*/api/agencies/facilities/:facilityId", async ({ params, request }) => {
+    const body = (await request.json()) as Record<string, unknown>;
+    return HttpResponse.json({
+      facility: {
+        ...body,
+        _id: params.facilityId,
+        capacity_updated_at: new Date().toISOString(),
+      },
+    });
+  }),
+  http.get("*/api/hospitals", () =>
+    HttpResponse.json({ hospitals: demoFacilities }),
+  ),
+  http.post("*/api/hospitals", async ({ request }) => {
+    const body = (await request.json()) as Record<string, unknown>;
+    return HttpResponse.json(
+      { hospital: { ...body, _id: `demo-hospital-${Date.now()}` } },
+      { status: 201 },
+    );
+  }),
+  http.patch("*/api/hospitals/:hospitalId", async ({ params, request }) => {
+    const body = (await request.json()) as Record<string, unknown>;
+    return HttpResponse.json({
+      hospital: { ...body, _id: params.hospitalId },
+    });
+  }),
   http.post("*/api/incidents/public", async ({ request }) => {
     const body = (await request.json()) as {
       client_request_id?: string;

@@ -23,7 +23,7 @@ QuickReach is a full-stack emergency incident reporting, triage, and multi-agenc
 
 ---
 
-## 🏗 Architecture
+## Architecture
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────┐
@@ -58,7 +58,7 @@ QuickReach is a full-stack emergency incident reporting, triage, and multi-agenc
 
 ---
 
-## ✨ Core Capabilities
+##  Core Capabilities
 
 ### Citizens (No Account Required for SOS)
 - **One-hold Emergency Alert (`HomeAlertPage`)**: Captures GPS coordinates, falls back to last-known location or active agency coverage areas loaded from `/api/agencies/public-areas`, and queues alerts in IndexedDB when offline (`useOfflineAlertSync`).
@@ -84,7 +84,7 @@ QuickReach is a full-stack emergency incident reporting, triage, and multi-agenc
 
 ---
 
-## 🛠 Tech Stack
+## Tech Stack
 
 | Layer | Technologies |
 |---|---|
@@ -94,7 +94,7 @@ QuickReach is a full-stack emergency incident reporting, triage, and multi-agenc
 
 ---
 
-## 📁 Project Structure
+##  Project Structure
 
 ```text
 Quickreach/
@@ -135,7 +135,7 @@ Quickreach/
 
 ---
 
-## 🚀 Getting Started
+##  Getting Started
 
 ### Prerequisites
 
@@ -188,7 +188,7 @@ npm run build && npm run preview
 
 ---
 
-## ⚙️ Environment Variables
+## Environment Variables
 
 ### Backend (`backend/.env`)
 
@@ -214,7 +214,7 @@ npm run build && npm run preview
 
 ---
 
-## 🔐 Authentication & Security
+##  Authentication & Security
 
 - **Browser Sessions via `httpOnly` Cookies:** `/api/auth/login`, `/api/auth/register`, and `/api/auth/refresh` issue `httpOnly` `quickreach_access_token` (15m default) and `quickreach_refresh_token` (single-use rotated in Redis or local fallback) cookies. The frontend sends requests with `withCredentials: true` and does **not** store JWTs in `localStorage`.
 - **CSRF Protection:** Auth responses issue a `quickreach_csrf_token` cookie; state-changing cookie-authenticated requests (`POST`, `PUT`, `PATCH`, `DELETE`) must supply a matching `X-CSRF-Token` header verified with `crypto.timingSafeEqual`. Non-browser API clients may still authenticate using `Authorization: Bearer <token>`.
@@ -223,7 +223,7 @@ npm run build && npm run preview
 
 ---
 
-## 📡 API Overview
+## API Overview
 
 ### Auth & Accounts (`/api/auth`)
 - `POST /api/auth/register` — Register citizen or volunteer account
@@ -268,7 +268,7 @@ Key events: `new-incident`, `incident-updated`, `incident-acknowledged`, `incide
 
 ---
 
-## 🗄 Database Models
+## Database Models
 
 - **`User`** (`users` collection) — `name`, `email`, `password` (bcrypt), `role` (`citizen`, `volunteer`, `dispatcher`, `super_admin`), `agency_id`, `skills`, `approved_skills`, `approval_status`, `status`, `email_verified`, `is_online`, `lat`/`lng`, `push_subscriptions`.
 - **`Agency`** — `name`, `type` (`health`, `fire`, `police`, `other`), `coverage` (`center`, `radius_km`, `sub_cities`, `polygon`), `status`, `is_call_taker`.
@@ -278,14 +278,14 @@ Key events: `new-incident`, `incident-updated`, `incident-acknowledged`, `incide
 
 ---
 
-## 📱 PWA & Offline Support
+##  PWA & Offline Support
 
 - Configured via `vite-plugin-pwa` (`strategies: "injectManifest"`) in [frontend/vite.config.js](file:///home/mulu/Personal%20Project/Quickreach/frontend/vite.config.js) with [frontend/src/service-worker.js](file:///home/mulu/Personal%20Project/Quickreach/frontend/src/service-worker.js).
 - Includes PNG (`192x192`, `512x512`, `maskable`, `apple-touch-icon`) and SVG icons, `NetworkFirst` caching for public non-PII configuration endpoints, IndexedDB offline SOS queuing (`frontend/src/features/alert/offlineQueue.ts`), Web Push handling, and an install prompt (`PwaInstallPrompt`).
 
 ---
 
-## 🧪 Testing & CI
+## Testing & CI
 
 CI runs on every push and pull request (`.github/workflows/ci.yml`):
 
@@ -304,7 +304,7 @@ npm run build --prefix frontend
 
 ---
 
-## ⚠️ Known Limitations
+##  Known Limitations
 
 - Responder ETA uses straight-line haversine estimation rather than road-network turn-by-turn routing.
 - Chat relies on HTTPS/WSS transport encryption without end-to-end key exchange.
@@ -313,6 +313,6 @@ npm run build --prefix frontend
 
 ---
 
-## 📄 License
+##  License
 
 MIT

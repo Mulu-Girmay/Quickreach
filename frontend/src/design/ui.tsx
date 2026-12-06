@@ -17,6 +17,7 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { cn } from "../lib/utils";
 
 type ButtonVariant = "primary" | "danger" | "ghost";
@@ -357,6 +358,73 @@ export function EmptyState({
       <h2 className="text-lg font-bold text-foreground">{title}</h2>
       <p className="max-w-md text-sm text-muted">{description}</p>
       {action}
+    </div>
+  );
+}
+
+export function AppAlert({
+  variant = "error",
+  title,
+  message,
+  children,
+  onRetry,
+  onDismiss,
+  className,
+}: {
+  variant?: "error" | "warning" | "info" | "success";
+  title?: string;
+  message?: string;
+  children?: ReactNode;
+  onRetry?: () => void;
+  onDismiss?: () => void;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  const isAssertive = variant === "error" || variant === "warning";
+  const styles = {
+    error: "border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] text-[var(--color-danger-text)]",
+    warning: "border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]",
+    info: "border-[var(--color-info-border)] bg-[var(--color-info-bg)] text-[var(--color-info-text)]",
+    success: "border-[var(--color-ok-border)] bg-[var(--color-ok-bg)] text-[var(--color-ok-text)]",
+  };
+  const Icon = variant === "success" ? CheckCircle2 : variant === "info" ? Info : AlertTriangle;
+
+  return (
+    <div
+      role={isAssertive ? "alert" : "status"}
+      aria-live={isAssertive ? "assertive" : "polite"}
+      className={cn(
+        "flex items-start gap-3 rounded-xl border p-4 text-sm shadow-sm",
+        styles[variant],
+        className,
+      )}
+    >
+      <Icon aria-hidden="true" size={18} className="mt-0.5 shrink-0" />
+      <div className="min-w-0 flex-1 space-y-1">
+        {title && <p className="font-bold">{title}</p>}
+        {(message || children) && (
+          <div className="text-sm leading-relaxed">{message ?? children}</div>
+        )}
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-2 inline-flex min-h-9 items-center rounded-lg border border-current/30 px-3 text-xs font-semibold hover:bg-current/10"
+          >
+            {t("app.retry")}
+          </button>
+        )}
+      </div>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label={t("app.dismiss")}
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg hover:bg-current/10"
+        >
+          <X size={15} />
+        </button>
+      )}
     </div>
   );
 }
