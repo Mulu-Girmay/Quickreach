@@ -1,6 +1,8 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import i18n from "../lib/i18n";
 import { Button } from "../design/ui";
+import { Link } from "react-router-dom";
+import { WifiOff, RefreshCw } from "lucide-react";
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -23,13 +25,13 @@ export class ErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <main className="grid min-h-screen place-items-center bg-page p-6 text-foreground">
-          <div className="grid max-w-md justify-items-center gap-4 text-center">
-            <h1 className="text-xl font-bold">{i18n.t("errors.generic")}</h1>
-            <Button onClick={() => window.location.reload()}>
-              {i18n.t("errors.reload")}
-            </Button>
-          </div>
+        <main className="grid min-h-screen place-items-center bg-slate-50 p-4 text-slate-900">
+          <section className="grid w-full max-w-lg justify-items-center gap-3 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-9">
+            <span className="grid h-14 w-14 place-items-center rounded-full bg-red-50 text-red-700"><WifiOff size={24} /></span>
+            <h1 className="text-xl font-bold">Something went wrong</h1>
+            <p className="max-w-sm text-sm leading-6 text-slate-600">QuickReach could not display this page. Retry it, or return home and try again.</p>
+            <div className="mt-2 flex w-full flex-col gap-2 sm:flex-row"><Button className="min-h-11 flex-1" onClick={() => window.location.reload()}><RefreshCw size={15} className="mr-2" />{i18n.t("errors.reload")}</Button><Link className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-slate-300 px-4 text-sm font-semibold" to="/">Return home</Link></div>
+          </section>
         </main>
       );
     }

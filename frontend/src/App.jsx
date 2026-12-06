@@ -96,6 +96,9 @@ const VerifyEmailPage = lazy(() => import("./pages/AccountFlowPages").then((modu
 const ForgotPasswordPage = lazy(() => import("./pages/AccountFlowPages").then((module) => ({ default: module.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import("./pages/AccountFlowPages").then((module) => ({ default: module.ResetPasswordPage })));
 const ActivateInvitationPage = lazy(() => import("./pages/AccountFlowPages").then((module) => ({ default: module.ActivateInvitationPage })));
+const MyAlertsPage = lazy(() => import("./pages/CitizenPages").then((module) => ({ default: module.MyAlertsPage })));
+const CitizenProfilePage = lazy(() => import("./pages/CitizenPages").then((module) => ({ default: module.CitizenProfilePage })));
+const OfflinePage = lazy(() => import("./pages/OfflinePage").then((module) => ({ default: module.OfflinePage })));
 const USSDSimulator = lazy(() =>
   import("./components/USSDSimulator").then((module) => ({
     default: module.USSDSimulator,
@@ -186,6 +189,9 @@ function RoutedApp() {
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/activate" element={<ActivateInvitationPage />} />
+              <Route path="/offline" element={<OfflinePage />} />
+              <Route path="/my-alerts" element={<MyAlertsPage />} />
+              <Route path="/profile" element={<CitizenProfilePage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/signup" element={<SignupPage />} />
               <Route path="/unauthorized" element={<UnauthorizedPage />} />

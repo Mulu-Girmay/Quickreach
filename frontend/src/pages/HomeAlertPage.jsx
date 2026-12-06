@@ -33,6 +33,19 @@ const LAST_LOCATION_KEY = "quickreach_last_known_location";
 const HOLD_DURATION_MS = 1100;
 const CANCEL_WINDOW_MS = 5000;
 const LOCATION_REFINEMENT_MS = 2 * 60 * 1000;
+const MY_ALERTS_KEY = "quickreach_my_alerts";
+
+function rememberAlert(incident, token) {
+  const id = incident?._id || incident?.id;
+  if (!id || !token) return;
+  try {
+    const alerts = JSON.parse(window.localStorage.getItem(MY_ALERTS_KEY) || "[]");
+    const next = [{ id, token, type: incident.type, status: incident.status || "Sent", location: incident.location_landmark || "Location shared with responders", createdAt: incident.created_at || new Date().toISOString() }, ...alerts.filter((item) => item.id !== id)].slice(0, 30);
+    window.localStorage.setItem(MY_ALERTS_KEY, JSON.stringify(next));
+  } catch (error) {
+    console.warn("Alert history could not be saved on this device:", error);
+  }
+}
 
 const SUB_CITIES = [
   { value: "Bole", lat: 8.99, lng: 38.79 },
@@ -247,6 +260,7 @@ export function HomeAlertPage() {
       const incident = response.incident || null;
       const token = response.incident_access_token || null;
       if (incident) {
+        rememberAlert(incident, token);
         incidentRef.current = incident;
         incidentTokenRef.current = token;
         setActiveIncident(incident);
@@ -389,6 +403,7 @@ export function HomeAlertPage() {
       const incident = response.incident || null;
       const token = response.incident_access_token || null;
       if (incident) {
+        rememberAlert(incident, token);
         incidentRef.current = incident;
         incidentTokenRef.current = token;
         setActiveIncident(incident);

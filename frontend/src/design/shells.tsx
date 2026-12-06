@@ -149,6 +149,13 @@ export function PublicShell({
         </Link>
         <nav aria-label={t("app.menu")} className="flex items-center gap-1">
           <Link
+            to="/my-alerts"
+            className="inline-flex min-h-12 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-accent hover:bg-surface"
+          >
+            <Bell aria-hidden="true" size={16} />
+            <span className="hidden sm:inline">My alerts</span>
+          </Link>
+          <Link
             to="/first-aid"
             className="inline-flex min-h-12 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-accent hover:bg-surface"
           >
