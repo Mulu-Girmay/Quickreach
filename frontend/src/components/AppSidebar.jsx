@@ -54,7 +54,7 @@ export function AppSidebar({
   return (
     <>
       <aside className={cn(
-        "relative z-20 flex w-full shrink-0 flex-col p-2 md:sticky md:top-0 md:h-screen md:w-44 md:border-r",
+        "relative z-20 flex w-full shrink-0 flex-col p-3 md:sticky md:top-0 md:h-screen md:w-60 md:border-r",
         light ? "border-border bg-surface text-foreground" : "border-border bg-surface text-foreground",
         mobile === "bottom" ? "hidden md:flex" : "",
       )}>

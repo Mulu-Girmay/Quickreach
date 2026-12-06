@@ -1,19 +1,12 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Link } from "react-router-dom";
 import { useAuth } from "../components/AuthProvider";
 import { useNotifications } from "../components/NotificationSystem";
 import { IncidentMap } from "../components/IncidentMap";
 import {
   AlertTriangle,
-  Clock,
-  MapPin,
   Phone,
-  CheckCircle,
-  Play,
-  Bell,
   MessageCircle,
   Video,
-  Languages,
   Volume2,
   VolumeX,
   ListChecks,
@@ -492,34 +485,34 @@ export const DispatcherPage = () => {
     .slice(0, 5);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div className="flex min-h-[calc(100dvh-7.5rem)] flex-1 flex-col overflow-hidden rounded-xl border border-border bg-page text-foreground">
       {volunteerHelpRequests.length > 0 && <section aria-live="assertive" className="fixed inset-x-3 top-3 z-[1200] mx-auto max-w-2xl space-y-2">
-        {volunteerHelpRequests.map((request) => <article key={request.request_id || `${request.volunteer_id}-${request.created_at}`} className="flex items-center justify-between gap-3 rounded-xl border border-alert/50 bg-alert/20 p-4 text-staff-foreground shadow-2xl">
-          <div><p className="font-bold">Volunteer needs help: {request.volunteer_name}</p><p className="text-xs text-alert/90">Location: {Number(request.lat).toFixed(5)}, {Number(request.lng).toFixed(5)}</p></div>
-          <div className="flex shrink-0 items-center gap-2"><a href={`https://www.google.com/maps?q=${request.lat},${request.lng}`} target="_blank" rel="noreferrer" className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-red-950">Open map</a><button aria-label="Resolve help request" onClick={async () => { if (request.request_id) await apiFetch(`/api/volunteers/help-requests/${request.request_id}`, { method: "PATCH", body: { status: "resolved" } }); setVolunteerHelpRequests((items) => items.filter((item) => item !== request)); }} className="rounded-lg border border-white/30 px-3 py-2 text-xs">Resolved</button></div>
+        {volunteerHelpRequests.map((request) => <article key={request.request_id || `${request.volunteer_id}-${request.created_at}`} className="flex items-center justify-between gap-3 rounded-xl border border-alert/50 bg-[var(--color-danger-bg)] p-4 text-[var(--color-danger-text)] shadow-2xl">
+          <div><p className="font-bold">Volunteer needs help: {request.volunteer_name}</p><p className="text-xs opacity-90">Location: {Number(request.lat).toFixed(5)}, {Number(request.lng).toFixed(5)}</p></div>
+          <div className="flex shrink-0 items-center gap-2"><a href={`https://www.google.com/maps?q=${request.lat},${request.lng}`} target="_blank" rel="noreferrer" className="rounded-lg bg-page px-3 py-2 text-xs font-bold text-foreground border border-border">Open map</a><button aria-label="Resolve help request" onClick={async () => { if (request.request_id) await apiFetch(`/api/volunteers/help-requests/${request.request_id}`, { method: "PATCH", body: { status: "resolved" } }); setVolunteerHelpRequests((items) => items.filter((item) => item !== request)); }} className="rounded-lg border border-current/30 px-3 py-2 text-xs font-semibold">Resolved</button></div>
         </article>)}
       </section>}
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+      <div className="flex flex-1 flex-col min-w-0">
         {/* Top Tab Switcher */}
-        <header className="flex min-h-12 items-center justify-between gap-2 border-b border-staff-border bg-staff-surface px-3 py-1.5 shrink-0 z-30">
-          <div className="flex min-w-0 items-center gap-2">
+        <header className="flex flex-wrap min-h-12 items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2 shrink-0 z-30">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <div className="mr-1 flex min-w-0 items-center gap-2">
-              <span className="max-w-[110px] truncate text-xs font-bold text-staff-foreground sm:max-w-none sm:text-sm">{user?.agency_name || "Health Agency"}</span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-1 text-[9px] font-semibold text-success"><span className="h-1.5 w-1.5 rounded-full bg-success" />Connected</span>
+              <span className="max-w-[140px] truncate text-xs font-bold text-foreground sm:max-w-none sm:text-sm">{user?.agency_name || "Agency operations"}</span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-1 text-[10px] font-semibold text-success"><span className="h-1.5 w-1.5 rounded-full bg-success" />Connected</span>
             </div>
             <button
               onClick={() => setActiveMainTab("incidents")}
               className={cn(
-                "flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[10px] font-semibold transition-all",
+                "flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all",
                 activeMainTab === "incidents"
-                  ? "bg-blue-700 text-white"
-                  : "text-staff-muted hover:bg-staff-border hover:text-staff-foreground",
+                  ? "bg-accent text-white"
+                  : "text-muted hover:bg-border/60 hover:text-foreground",
               )}
             >
               <ListChecks className="h-4 w-4" />
               <span>Incident queue</span>
               {activeIncidents.length > 0 && (
-                <span className="rounded-full bg-red-800 px-2 py-0.5 text-[10px] font-black">
+                <span className="rounded-full bg-alert px-2 py-0.5 text-[10px] font-black text-white">
                   {activeIncidents.length}
                 </span>
               )}
@@ -528,15 +521,15 @@ export const DispatcherPage = () => {
             <button
               onClick={() => setActiveMainTab("volunteers")}
               className={cn(
-                "flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[10px] font-semibold transition-all",
+                "flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all",
                 activeMainTab === "volunteers"
-                  ? "bg-blue-700 text-white"
-                  : "text-staff-muted hover:bg-staff-border hover:text-staff-foreground",
+                  ? "bg-accent text-white"
+                  : "text-muted hover:bg-border/60 hover:text-foreground",
               )}
             >
               <Users className="h-4 w-4" />
               <span>Volunteer approvals</span>
-              <span className="rounded-full bg-staff-border px-2 py-0.5 text-[10px] font-black text-staff-foreground/80">
+              <span className="rounded-full bg-border px-2 py-0.5 text-[10px] font-black text-foreground">
                 {volunteers.length}
               </span>
               {volunteers.filter((v) => v.approval_status === "pending").length >
@@ -553,7 +546,7 @@ export const DispatcherPage = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-staff-muted">
+            <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-muted">
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-success"></span>
@@ -567,17 +560,17 @@ export const DispatcherPage = () => {
               onClick={toggleSound}
               aria-label={isSoundEnabled ? "Mute incident alerts" : "Enable incident alert sound"}
               title={isSoundEnabled ? "Mute incident alerts" : "Enable incident alert sound"}
-              className={cn("inline-flex min-h-9 items-center gap-2 rounded-lg border px-2.5 text-xs font-semibold", hasUnacknowledgedSOS && !isSoundEnabled ? "border-red-500 bg-alert/20 text-alert/90" : "border-staff-border bg-staff-surface text-staff-foreground hover:bg-staff-border")}
+              className={cn("inline-flex min-h-9 items-center gap-2 rounded-lg border px-2.5 text-xs font-semibold", hasUnacknowledgedSOS && !isSoundEnabled ? "border-alert bg-[var(--color-danger-bg)] text-[var(--color-danger-text)]" : "border-border bg-page text-foreground hover:bg-surface")}
             >
               {isSoundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
               <span className="hidden sm:inline">{isSoundEnabled ? "Sound on" : "Sound off"}</span>
-              {hasUnacknowledgedSOS && !isSoundEnabled && <span className="h-2 w-2 animate-pulse rounded-full bg-red-400" />}
+              {hasUnacknowledgedSOS && !isSoundEnabled && <span className="h-2 w-2 animate-pulse rounded-full bg-alert" />}
             </button>
           </div>
         </header>
 
         {activeMainTab === "volunteers" ? (
-          <div className="flex-1 overflow-hidden">
+          <div className="flex-1 p-4 md:p-6">
             <VolunteerManagementTab
               volunteers={volunteers}
               onUpdateApproval={updateVolunteerApproval}
@@ -593,11 +586,11 @@ export const DispatcherPage = () => {
             />
           </div>
         ) : (
-          <div className="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
+          <div className="relative flex flex-1 flex-col lg:min-h-[calc(100dvh-11rem)] lg:flex-row">
             {/* Sidebar - Incident List */}
             <aside
               className={cn(
-                "w-full lg:w-[196px] lg:min-w-[196px] max-h-[52vh] lg:max-h-none bg-staff-page border-r border-staff-border flex flex-col z-20",
+                "flex w-full shrink-0 flex-col border-b border-border bg-page lg:w-[260px] lg:min-w-[260px] lg:border-b-0 lg:border-r z-20",
                 selectedIncident && "hidden lg:flex",
               )}
             >
@@ -609,287 +602,19 @@ export const DispatcherPage = () => {
                 getIncidentId={getIncidentId}
                 getLocationName={getTrackedLocationName}
               />
-        <header className="hidden p-5 sm:p-8 border-b border-staff-border bg-transparent">
-          <div className="flex items-center justify-between mb-2">
-            <h1 className="text-2xl font-black text-staff-foreground flex items-center gap-2 tracking-tighter">
-              <div className="bg-alert p-1.5 rounded-lg shadow-lg shadow-alert/20">
-                <Bell className="text-staff-foreground w-5 h-5 fill-current" />
-              </div>
-              QUICKREACH <span className="text-alert">HQ</span>
-            </h1>
-            {/* Sound toggle — glows red + pulses when an SOS arrived while muted */}
-            <div className="relative ml-2 hidden">
-              {hasUnacknowledgedSOS && (
-                <span className="absolute -inset-1.5 rounded-xl bg-alert animate-ping opacity-60 pointer-events-none" />
-              )}
-              <button
-                onClick={toggleSound}
-                className={cn(
-                  "relative bg-staff-border p-1.5 rounded-lg border hover:bg-staff-border transition-colors group",
-                  isSoundEnabled
-                    ? "border-alert/30"
-                    : hasUnacknowledgedSOS
-                      ? "border-red-500 shadow-[0_0_12px_rgba(239,68,68,0.6)]"
-                      : "border-alert/30",
-                )}
-                title={
-                  isSoundEnabled
-                    ? "Mute Alerts"
-                    : hasUnacknowledgedSOS
-                      ? "⚠️ SOS received — Click to enable sound!"
-                      : "Enable Sound Alerts"
-                }
-              >
-                {isSoundEnabled ? (
-                  <Volume2 className="w-5 h-5 text-alert" />
-                ) : (
-                  <VolumeX
-                    className={cn(
-                      "w-5 h-5",
-                      hasUnacknowledgedSOS
-                        ? "text-alert animate-pulse"
-                        : "text-alert",
-                    )}
-                  />
-                )}
-              </button>
-            </div>
-          </div>
+            </aside>
 
-          {/* Missed-SOS nudge banner */}
-          {hasUnacknowledgedSOS && (
-            <div className="mt-3 flex items-center gap-2 bg-alert/15 border border-red-500/40 rounded-xl px-3 py-2 animate-pulse">
-              <Bell className="w-3.5 h-3.5 text-alert fill-red-400 shrink-0" />
-              <p className="text-[10px] font-black text-alert uppercase tracking-wider flex-1">
-                SOS received — Enable sound to hear alerts
-              </p>
-              <button
-                onClick={() => {
-                  pendingAlertRef.current = false;
-                  setHasUnacknowledgedSOS(false);
-                }}
-                className="text-alert text-[9px] font-black uppercase tracking-widest hover:text-alert/80 ml-1"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
-          
-         
-        </header>
-
-        <div className="!hidden flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
-          {activeIncidents.length === 0 && (
-            <div className="flex flex-col items-center justify-center py-20 opacity-20">
-              <Clock className="w-12 h-12 text-staff-muted mb-2" />
-              <p className="font-black uppercase tracking-widest text-[10px] text-staff-muted text-center">
-                No Active Signals
-              </p>
-            </div>
-          )}
-
-          {activeIncidents.map((incident) =>
-            (() => {
-              const incidentId = getIncidentId(incident);
-              const nearestHospital = getNearestHospital(
-                incident.lat,
-                incident.lng,
-              );
-              const hosp = nearestHospital?.hospital || null;
-              const currentCap = Number(hosp?.available_beds || 0);
-              const maxCap = Number(hosp?.capacity || 0);
-              const full = maxCap > 0 && currentCap >= maxCap;
-              return (
-                <div
-                  key={incidentId}
-                  onClick={() => setSelectedIncident(incident)}
-                  className={cn(
-                    "p-3 rounded-2xl border-2 transition-all duration-300 cursor-pointer group",
-                    selectedIncidentId === incidentId
-                      ? "bg-staff-foreground border-staff-foreground text-staff-page shadow-[0_0_30px_rgba(232,234,237,0.1)] scale-[0.98]"
-                      : "bg-staff-border/40 border-staff-border text-staff-muted hover:border-staff-border hover:bg-staff-border",
-                    incident.status === "Pending" &&
-                      selectedIncidentId !== incidentId &&
-                      "border-alert/30 bg-alert/5",
-                  )}
-                >
-                  <div className="flex justify-between items-center mb-2">
-                    <span
-                      className={cn(
-                        "text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest border",
-                        incident.type === "Fire"
-                          ? "bg-alert/10 border-alert/20 text-alert"
-                          : "bg-alert/10 border-alert/20 text-alert",
-                        selectedIncidentId === incidentId &&
-                          "bg-staff-surface text-staff-foreground border-staff-border",
-                      )}
-                    >
-                      {incident.type}
-                    </span>
-                    <span className="text-[10px] font-bold opacity-60 flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      {new Date(incident.created_at).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                  </div>
-
-                  {incident.offline_created && (
-                    <div className="mb-3 inline-flex items-center rounded-full border border-alert/30 bg-alert/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-alert/80">
-                      Delayed report
-                    </div>
-                  )}
-
-                  <div className="mb-2">
-                    <h3
-                      className={cn(
-                        "text-base font-black tracking-tight",
-                        selectedIncidentId === incidentId
-                          ? "text-staff-page"
-                          : "text-staff-foreground",
-                      )}
-                    >
-                      {incident.reporter_phone}
-                    </h3>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div
-                      className={cn(
-                        "text-[10px] font-black px-2 py-0.5 rounded uppercase tracking-tighter",
-                        incident.status === "Pending"
-                          ? "text-alert bg-alert/10 animate-pulse"
-                          : "text-alert bg-alert/10",
-                      )}
-                    >
-                      {incident.status}
-                    </div>
-                    <div className="flex gap-2">
-                      <div className="text-[9px] font-black uppercase tracking-widest text-alert/80 flex items-center gap-1 bg-staff-surface/90 border border-alert/30 px-2 py-1 rounded-lg">
-                        <MapPin className="w-3 h-3 text-alert/80" />
-                        {Number.isFinite(Number(incident.lat)) &&
-                        Number.isFinite(Number(incident.lng))
-                          ? getTrackedLocationName(
-                              incident.lat,
-                              incident.lng,
-                            ) ||
-                            `${Number(incident.lat).toFixed(4)}, ${Number(incident.lng).toFixed(4)}`
-                          : "Location N/A"}
-                      </div>
-                      {incident.status === "Pending" && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            updateStatus(incidentId, "Dispatched");
-                          }}
-                          className="bg-staff-surface text-staff-foreground text-[10px] font-black px-4 py-2 rounded-xl hover:bg-alert transition-colors shadow-lg"
-                        >
-                          ACTIVATE
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  {hosp && (
-                    <div
-                      className={cn(
-                        "mt-3 text-[9px] font-black uppercase tracking-widest flex items-center gap-1 px-2 py-1 rounded-lg border w-fit",
-                        full
-                          ? "text-alert/80 bg-alert/15 border-alert/30"
-                          : "text-alert/80 bg-alert/15 border-alert/30",
-                      )}
-                      title={`${hosp.name} (${currentCap}/${maxCap})${
-                        hosp.beds_updated_at
-                          ? ` · Updated ${new Date(hosp.beds_updated_at).toLocaleTimeString()}`
-                          : " · Capacity not recently updated"
-                      }`}
-                    >
-                      Nearest Hospital: {hosp.name}{" "}
-                      {maxCap > 0 ? `${currentCap}/${maxCap}` : ""}
-                      {hosp.beds_updated_at ? null : (
-                        <span className="ml-1 text-warning" title="Capacity data may be stale">⚠</span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })(),
-          )}
-
-          {/* Resolved History Section */}
-          {resolvedHistory.length > 0 && (
-            <div className="mt-10 hidden">
-              <div className="flex items-center gap-2 mb-4 px-2">
-                <div className="h-px bg-staff-border flex-1" />
-                <span className="text-[10px] font-black text-staff-muted uppercase tracking-widest">
-                  Recent History
-                </span>
-                <div className="h-px bg-staff-border flex-1" />
-              </div>
-
-              <div className="space-y-2">
-                {resolvedHistory.map((incident) =>
-                  (() => {
-                    const incidentId = getIncidentId(incident);
-                    return (
-                      <div
-                        key={incidentId}
-                        onClick={() => setSelectedIncident(incident)}
-                        className={cn(
-                          "p-3 rounded-2xl border transition-all duration-300 cursor-pointer flex items-center justify-between",
-                          selectedIncidentId === incidentId
-                            ? "bg-staff-foreground border-staff-foreground text-staff-page"
-                            : "bg-staff-border/20 border-staff-border text-staff-muted hover:bg-staff-border/40",
-                        )}
-                      >
-                        <div className="flex items-center gap-3">
-                          <CheckCircle
-                            className={cn(
-                              "w-4 h-4",
-                              selectedIncidentId === incidentId
-                                ? "text-alert"
-                                : "text-staff-muted",
-                            )}
-                          />
-                          <div>
-                            <p className="text-[10px] font-black uppercase tracking-tight line-clamp-1">
-                              {incident.reporter_phone}
-                            </p>
-                            <p className="text-[8px] font-bold opacity-50 uppercase tracking-widest">
-                              {incident.type} • Resolved
-                            </p>
-                          </div>
-                        </div>
-                        <span className="text-[8px] font-bold opacity-40">
-                          {new Date(incident.created_at).toLocaleTimeString(
-                            [],
-                            {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            },
-                          )}
-                        </span>
-                      </div>
-                    );
-                  })(),
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      </aside>
-
-        <main className="flex min-h-0 min-w-0 flex-1 relative flex-col lg:flex-row">
+        <main className="relative flex min-h-[420px] min-w-0 flex-1 flex-col lg:flex-row">
         {selectedIncident && (
-          <header className="relative z-[500] flex items-center justify-between border-b border-staff-border bg-staff-surface px-4 py-3 sm:px-8 lg:hidden">
-            <div className="flex items-center gap-3">
-              <div className="rounded-xl bg-alert p-2"><AlertTriangle className="h-5 w-5 text-white" /></div>
-              <div><p className="text-[10px] font-black uppercase tracking-[0.25em] text-alert">Selected incident</p><h1 className="text-lg font-black text-staff-foreground sm:text-2xl">{selectedIncident.type} emergency</h1><p className="text-xs text-staff-muted">{selectedIncident.reporter_phone} · {selectedIncident.status}</p></div>
+          <header className="relative z-[500] flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6 lg:hidden">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="rounded-xl bg-alert p-2 shrink-0"><AlertTriangle className="h-5 w-5 text-white" /></div>
+              <div className="min-w-0"><p className="text-[10px] font-black uppercase tracking-[0.25em] text-alert">Selected incident</p><h1 className="truncate text-lg font-black text-foreground sm:text-xl">{selectedIncident.type} emergency</h1><p className="truncate text-xs text-muted">{selectedIncident.reporter_phone} · {selectedIncident.status}</p></div>
             </div>
-            <button onClick={() => setSelectedIncident(null)} className="rounded-xl bg-staff-border px-4 py-2 text-xs font-black uppercase tracking-wider text-staff-muted hover:bg-alert hover:text-white">Back to incidents</button>
+            <button onClick={() => setSelectedIncident(null)} className="shrink-0 rounded-xl border border-border bg-page px-3 py-2 text-xs font-bold text-foreground hover:bg-alert hover:text-white">Back to incidents</button>
           </header>
         )}
-        <div className="relative min-h-0 min-w-0 flex-1 bg-staff-page">
+        <div className="relative min-h-[340px] min-w-0 flex-1 bg-page">
           <IncidentMap
             userLocation={
               selectedIncident
@@ -907,36 +632,36 @@ export const DispatcherPage = () => {
                     ?.hospital || null
                 : null
             }
-            className={cn("h-[48vh] min-h-[280px] w-full rounded-none border-0 shadow-none sm:h-[60vh] lg:h-full", !selectedIncident && "hidden")}
+            className={cn("h-[48vh] min-h-[300px] w-full rounded-none border-0 shadow-none sm:h-[55vh] lg:h-full", !selectedIncident && "hidden")}
           />
 
           {!selectedIncident && (
-            <div className="absolute inset-0 z-[300] overflow-y-auto bg-staff-page p-5 sm:p-8 lg:p-12">
-              <div className="mx-auto max-w-xl">
-                <div className="mb-6 flex items-center justify-between border-b border-staff-border pb-4">
-                  <div><p className="text-[10px] font-black uppercase tracking-[0.3em] text-staff-muted">Incident records</p><h2 className="mt-1 text-2xl font-black text-staff-foreground">Resolved history</h2></div>
-                  <span className="rounded-full bg-staff-border px-3 py-1 text-xs font-bold text-staff-muted">{resolvedHistory.length} resolved</span>
+            <div className="h-full overflow-y-auto bg-page p-4 sm:p-6">
+              <div className="mx-auto max-w-2xl">
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+                  <div><p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted">Incident records</p><h2 className="mt-1 text-xl font-black text-foreground">Resolved history</h2></div>
+                  <span className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-bold text-muted">{resolvedHistory.length} resolved</span>
                 </div>
-                {resolvedHistory.length === 0 ? <div className="rounded-xl border border-staff-border bg-staff-surface p-8 text-center text-xs text-staff-muted">No resolved incidents yet.</div> : <div className="space-y-2">{resolvedHistory.map((incident) => { const incidentId = getIncidentId(incident); return <button key={incidentId} onClick={() => setSelectedIncident(incident)} className="flex w-full items-center justify-between rounded-xl border border-staff-border bg-staff-surface px-3 py-2 text-left hover:border-red-500/50"><div><p className="text-sm font-bold text-staff-foreground">{incident.reporter_phone}</p><p className="mt-1 text-[10px] uppercase tracking-widest text-staff-muted">{incident.type} · Resolved</p></div><span className="text-[10px] text-staff-muted">{new Date(incident.updated_at || incident.created_at).toLocaleString()}</span></button>; })}</div>}
+                {resolvedHistory.length === 0 ? <div className="rounded-xl border border-border bg-surface p-8 text-center text-xs text-muted">No resolved incidents yet. Select an active incident from the queue to view map and dispatch controls.</div> : <div className="space-y-2">{resolvedHistory.map((incident) => { const incidentId = getIncidentId(incident); return <button key={incidentId} onClick={() => setSelectedIncident(incident)} className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-left hover:border-accent"><div><p className="text-sm font-bold text-foreground">{incident.reporter_phone}</p><p className="mt-1 text-[10px] uppercase tracking-widest text-muted">{incident.type} · Resolved</p></div><span className="shrink-0 text-[11px] text-muted">{new Date(incident.updated_at || incident.created_at).toLocaleString()}</span></button>; })}</div>}
               </div>
             </div>
           )}
 
-          {selectedIncident && <div className="absolute top-10 right-10 z-[400] hidden sm:flex flex-col gap-2 scale-90 origin-top-right">
+          {selectedIncident && <div className="absolute top-4 right-4 z-[400] hidden sm:flex flex-col gap-2">
             <button
               onClick={() => setShowHeatmap(!showHeatmap)}
               className={cn(
-                "px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest border transition-all shadow-2xl backdrop-blur-md w-48 text-left flex justify-between items-center group",
+                "px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all shadow-md backdrop-blur-md w-44 text-left flex justify-between items-center",
                 showHeatmap
                   ? "bg-alert text-white border-alert"
-                  : "bg-staff-surface/80 text-staff-muted border-staff-border",
+                  : "bg-page/95 text-foreground border-border",
               )}
             >
               <span>Density Heatmap</span>
               <div
                 className={cn(
-                  "w-1.5 h-1.5 rounded-full",
-                  showHeatmap ? "bg-staff-foreground animate-pulse" : "bg-staff-border",
+                  "w-2 h-2 rounded-full",
+                  showHeatmap ? "bg-white animate-pulse" : "bg-muted",
                 )}
               />
             </button>
@@ -944,17 +669,17 @@ export const DispatcherPage = () => {
             <button
               onClick={() => setShowVolunteers(!showVolunteers)}
               className={cn(
-                "px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest border transition-all shadow-2xl backdrop-blur-md w-48 text-left flex justify-between items-center",
+                "px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all shadow-md backdrop-blur-md w-44 text-left flex justify-between items-center",
                 showVolunteers
                   ? "bg-alert text-white border-alert"
-                  : "bg-staff-surface/80 text-staff-muted border-staff-border",
+                  : "bg-page/95 text-foreground border-border",
               )}
             >
               <span>Volunteer Network</span>
               <div
                 className={cn(
-                  "w-1.5 h-1.5 rounded-full",
-                  showVolunteers ? "bg-staff-foreground animate-pulse" : "bg-staff-border",
+                  "w-2 h-2 rounded-full",
+                  showVolunteers ? "bg-white animate-pulse" : "bg-muted",
                 )}
               />
             </button>
@@ -966,63 +691,19 @@ export const DispatcherPage = () => {
             isOpen={isChatOpen}
             onClose={() => setIsChatOpen(false)}
           />
-
-          {/* Overlay Grid Effect */}
-          <div className="absolute inset-0 pointer-events-none opacity-10 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:20px_20px]"></div>
-
-          {/* Top Info Bar */}
-          {!selectedIncident && (
-            <div className="absolute top-10 left-10 z-10 animate-in fade-in slide-in-from-left duration-700">
-              <div className="bg-staff-surface/80 backdrop-blur-xl border border-staff-border p-6 rounded-[2.5rem] shadow-2xl min-w-[300px]">
-                <div className="flex justify-between items-start mb-4">
-                  <div>
-                    <p className="text-staff-muted text-[9px] font-black uppercase tracking-[0.4em] mb-1">
-                      Fleet Telemetry
-                    </p>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-2xl font-black italic tracking-tighter text-staff-foreground">
-                        READY
-                      </span>
-                      <div className="w-2 h-2 bg-alert rounded-full animate-pulse" />
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-staff-muted text-[9px] font-black uppercase tracking-[0.4em] mb-1">
-                      Signal Mode
-                    </p>
-                    <span className="text-[10px] font-black text-alert uppercase tracking-widest bg-alert/10 px-2 py-0.5 rounded border border-alert/20">
-                      Satellite Mesh
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex justify-between items-center text-[10px] font-bold">
-                    <span className="text-staff-muted uppercase tracking-widest">
-                      Network Load
-                    </span>
-                    <span className="text-staff-foreground">12%</span>
-                  </div>
-                  <div className="h-1 bg-staff-border rounded-full overflow-hidden">
-                    <div className="h-full bg-alert w-[12%]" />
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
         {selectedIncident && (
-          <div className="z-30 max-h-[52vh] w-full shrink-0 overflow-y-auto border-t border-staff-border bg-staff-surface p-3 sm:p-4 lg:max-h-full lg:w-[280px] lg:border-l lg:border-t-0">
-            <div className="mx-auto flex flex-col items-stretch gap-3">
-              <div className="flex-1">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="bg-alert w-2 h-10 rounded-full shadow-[0_0_20px_rgba(220,38,38,0.5)]"></div>
-                  <div>
-                    <h2 className="text-2xl font-black text-staff-foreground italic tracking-tight uppercase">
+          <div className="z-30 w-full shrink-0 overflow-y-auto border-t border-border bg-surface p-4 lg:w-[340px] xl:w-[360px] lg:border-l lg:border-t-0">
+            <div className="flex flex-col items-stretch gap-3">
+              <div>
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="h-9 w-1.5 shrink-0 rounded-full bg-alert"></div>
+                  <div className="min-w-0">
+                    <h2 className="text-lg font-black uppercase tracking-tight text-foreground">
                       Emergency Profile
                     </h2>
-                    <p className="text-staff-muted text-[9px] font-bold tracking-[0.2em]">
+                    <p className="text-[11px] font-medium text-muted">
                       Live Telemetry & Geodata
                     </p>
                   </div>
@@ -1033,7 +714,7 @@ export const DispatcherPage = () => {
                     {
                       label: "Incident ID",
                       val: `#${String(selectedIncidentId || "N/A").slice(0, 8)}`,
-                      color: "text-staff-foreground",
+                      color: "text-foreground",
                     },
                     {
                       label: "Priority",
@@ -1044,25 +725,27 @@ export const DispatcherPage = () => {
                       label: "Status",
                       val: selectedIncident.status,
                       color: "text-alert",
+                      span: "col-span-2",
                     },
                     {
                       label: "Telemetry",
                       val: Number.isFinite(Number(selectedIncident.lat)) && Number.isFinite(Number(selectedIncident.lng))
                         ? `${Number(selectedIncident.lat).toFixed(6)}, ${Number(selectedIncident.lng).toFixed(6)}`
                         : selectedIncident.location_landmark || "Location unconfirmed",
-                      color: "text-staff-muted text-xs",
+                      color: "text-muted text-xs",
+                      span: "col-span-2",
                     },
                   ].map((stat, i) => (
                     <div
                       key={i}
-                      className="bg-staff-border/50 p-3 rounded-2xl border border-staff-border"
+                      className={cn("rounded-xl border border-border bg-page p-3", stat.span)}
                     >
-                      <p className="text-[9px] font-black text-staff-muted uppercase tracking-widest mb-1">
+                      <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted">
                         {stat.label}
                       </p>
                       <p
                         className={cn(
-                          "font-black tracking-tighter text-sm",
+                          "break-words text-sm font-bold tracking-tight",
                           stat.color,
                         )}
                       >
@@ -1079,30 +762,30 @@ export const DispatcherPage = () => {
                 )}
 
                 {selectedIncident.offline_created && (
-                  <p className="mt-3 inline-flex items-center rounded-full border border-alert/30 bg-alert/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-alert/80">
+                  <p className="mt-3 inline-flex items-center rounded-full border border-alert/30 bg-[var(--color-danger-bg)] px-3 py-1 text-[10px] font-black uppercase tracking-widest text-[var(--color-danger-text)]">
                     Delayed report
                   </p>
                 )}
                 {recommendation && (
-                  <div className="mt-4 bg-staff-border/50 p-4 rounded-2xl border border-staff-border">
-                    <p className="text-[9px] font-black text-staff-muted uppercase tracking-widest mb-2">
+                  <div className="mt-3 rounded-xl border border-border bg-page p-3.5">
+                    <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted">
                       Decision Assist
                     </p>
                     {recommendation.hospital_name ===
                     "No hospital available" ? (
                       <p className="text-xs text-warning font-bold">
-                        No hospital data on file yet. Add hospitals under system
+                        No hospital data on file yet. Add facilities under system
                         settings to enable routing recommendations.
                       </p>
                     ) : (
                       <>
-                        <p className="text-sm font-bold text-staff-foreground">
+                        <p className="text-sm font-bold text-foreground">
                           {recommendation.hospital_name}
                         </p>
-                        <p className="text-xs text-staff-muted">
+                        <p className="text-xs text-muted">
                           ETA: {recommendation.eta_minutes} min
                         </p>
-                        <p className="text-xs text-staff-muted">
+                        <p className="text-xs text-muted">
                           Capacity confidence:{" "}
                           {(recommendation.capacity_confidence * 100).toFixed(
                             0,
@@ -1115,70 +798,56 @@ export const DispatcherPage = () => {
                 )}
               </div>
 
-              <div className="hidden"></div>
-
               <div className="flex w-full flex-col justify-center gap-3">
-                <div className="flex items-center gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   {dialableReporterPhone ? (
                     <button
-                      className="flex-1 bg-staff-foreground text-staff-page py-2 rounded-2xl font-black flex items-center justify-center gap-2 hover:opacity-90 transition-all text-sm"
+                      className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-accent px-2 py-2 text-xs font-bold text-white transition-all hover:opacity-90"
                       onClick={() =>
                         window.open(`tel:${dialableReporterPhone}`)
                       }
                     >
-                      <Phone className="w-4 h-4 fill-staff-page" />
-                      CALL
+                      <Phone className="h-3.5 w-3.5 shrink-0" />
+                      <span>CALL</span>
                     </button>
                   ) : (
-                    <div className="flex-1 bg-staff-border text-staff-muted py-2 rounded-2xl font-black flex items-center justify-center gap-2 border border-staff-border text-sm">
-                      <Phone className="w-4 h-4" />
-                      NO PHONE
+                    <div className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-page px-2 py-2 text-[11px] font-bold text-muted">
+                      <Phone className="h-3.5 w-3.5 shrink-0" />
+                      <span>NO PHONE</span>
                     </div>
                   )}
 
                   <button
-                    className="px-3 py-2 bg-alert/15 text-alert rounded-2xl font-black text-xs flex items-center gap-2 border border-alert/20 hover:bg-alert/30 transition-all"
+                    className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-alert/30 bg-[var(--color-danger-bg)] px-2 py-2 text-xs font-bold text-alert transition-all hover:opacity-90"
                     onClick={() => setIsChatOpen(true)}
                     title="Open incident chat"
                   >
-                    <MessageCircle className="w-4 h-4" />
-                    CHAT
+                    <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+                    <span>CHAT</span>
                   </button>
 
                   <button
-                    className="px-3 py-2 bg-alert/15 text-alert rounded-2xl font-black text-xs flex items-center gap-2 border border-alert/20 hover:bg-alert/30 transition-all"
+                    className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-alert/30 bg-[var(--color-danger-bg)] px-2 py-2 text-xs font-bold text-alert transition-all hover:opacity-90"
                     onClick={() => setIsVideoCallOpen(true)}
                     title="Start live video call for this incident"
                   >
-                    <Video className="w-4 h-4" />
-                    VIDEO
+                    <Video className="h-3.5 w-3.5 shrink-0" />
+                    <span>VIDEO</span>
                   </button>
                 </div>
 
                 {dialableReporterPhone && (
-                  <div className="text-xs text-staff-muted mt-1 text-center break-words">
+                  <div className="text-xs text-muted mt-1 text-center break-words">
                     {dialableReporterPhone}
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2">
                   {selectedIncident.status !== "Resolved" && (
                     <>
                       {selectedIncident.status === "Dispatched" && (
-                        <div
-                          className={cn(
-                            "col-span-2 px-3 py-2 rounded-2xl border text-center",
-                            hasUnitArrived
-                              ? "bg-alert/15 border-alert/30"
-                              : "bg-alert/10 border-alert/30",
-                          )}
-                        >
-                          <p
-                            className={cn(
-                              "text-[10px] font-black uppercase tracking-widest",
-                              hasUnitArrived ? "text-alert" : "text-alert",
-                            )}
-                          >
+                        <div className="col-span-2 rounded-xl border border-alert/30 bg-[var(--color-danger-bg)] px-3 py-2 text-center">
+                          <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--color-danger-text)]">
                             {hasUnitArrived
                               ? "Unit Arrived At Incident Site"
                               : "Unit En Route To Incident"}
@@ -1186,7 +855,7 @@ export const DispatcherPage = () => {
                         </div>
                       )}
                       <button
-                        className="bg-alert text-white py-2 rounded-xl font-black text-[10px] hover:bg-alert-hover transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="min-h-10 rounded-xl bg-alert px-2 py-2 text-[11px] font-bold text-white transition-all hover:bg-alert-hover disabled:cursor-not-allowed disabled:opacity-50"
                         onClick={() =>
                           updateStatus(selectedIncidentId, "Dispatched")
                         }
@@ -1197,7 +866,7 @@ export const DispatcherPage = () => {
                           : "ACTIVATE & DISPATCH"}
                       </button>
                       <button
-                        className="bg-staff-border text-staff-foreground py-2 rounded-xl font-black text-[10px] hover:bg-staff-border border border-staff-border italic disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-staff-border"
+                        className="min-h-10 rounded-xl border border-border bg-page px-2 py-2 text-[11px] font-bold text-foreground transition-all hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40"
                         onClick={() => {
                           setResolvingIncidentId(selectedIncidentId);
                           setResolutionOutcome("treated");
@@ -1215,20 +884,20 @@ export const DispatcherPage = () => {
                     </>
                   )}
                   {selectedIncident.status === "Resolved" && (
-                    <div className="col-span-2 bg-staff-border/50 p-3 rounded-2xl border border-staff-border text-center">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-staff-muted">
+                    <div className="col-span-2 rounded-xl border border-border bg-page p-3 text-center">
+                      <p className="text-[10px] font-bold uppercase tracking-widest text-muted">
                         Incident Closed
                       </p>
                     </div>
                   )}
                 </div>
 
-                <div className="bg-staff-border/40 p-3 rounded-2xl border border-staff-border max-h-28 overflow-y-auto">
-                  <p className="text-[9px] font-black text-staff-muted uppercase tracking-widest mb-2">
+                <div className="max-h-36 overflow-y-auto rounded-xl border border-border bg-page p-3">
+                  <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted">
                     Incident Timeline
                   </p>
                   {timeline.length === 0 ? (
-                    <p className="text-xs text-staff-muted">
+                    <p className="text-xs text-muted">
                       No timeline events yet.
                     </p>
                   ) : (
@@ -1242,12 +911,12 @@ export const DispatcherPage = () => {
                             evt._id ||
                             `${evt.created_at || ""}-${idx}`
                           }
-                          className="mb-2"
+                          className="mb-2 last:mb-0"
                         >
-                          <p className="text-[10px] text-staff-foreground font-bold">
+                          <p className="text-xs font-semibold text-foreground break-words">
                             {evt.event_type}
                           </p>
-                          <p className="text-[9px] text-staff-muted">
+                          <p className="text-[10px] text-muted">
                             {new Date(evt.created_at).toLocaleTimeString()}
                           </p>
                         </div>

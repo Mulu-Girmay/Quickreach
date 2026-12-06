@@ -12,7 +12,7 @@ const severityFor = (incident) => {
 };
 
 const severityStyles = {
-  1: "bg-slate-700 text-slate-100",
+  1: "bg-surface text-foreground border border-border",
   2: "bg-blue-700 text-white",
   3: "bg-amber-700 text-white",
   4: "bg-orange-700 text-white",
@@ -47,13 +47,13 @@ export function CurrentIncident({
   });
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col text-slate-100">
-      <header className="shrink-0 border-b border-slate-800 px-3 py-3">
+    <section className="flex min-h-0 flex-1 flex-col bg-page text-foreground">
+      <header className="shrink-0 border-b border-border px-3 py-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-[11px] font-bold uppercase tracking-wide text-slate-200">Incident queue</h2>
-          <span className="text-[10px] text-slate-400">{incidents.length}</span>
+          <h2 className="text-xs font-bold uppercase tracking-wide text-foreground">Incident queue</h2>
+          <span className="text-xs text-muted">{incidents.length}</span>
         </div>
-        <div className="mt-2 flex gap-1" role="group" aria-label="Filter incident queue">
+        <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Filter incident queue">
           {["All", "Unack", "Critical"].map((item) => (
             <button
               key={item}
@@ -61,22 +61,22 @@ export function CurrentIncident({
               onClick={() => setFilter(item)}
               aria-pressed={filter === item}
               className={cn(
-                "rounded-full px-2 py-1 text-[9px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400",
-                filter === item ? "bg-blue-700 text-white" : "bg-slate-800 text-slate-300 hover:bg-slate-700",
+                "rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent",
+                filter === item ? "bg-accent text-white" : "border border-border bg-surface text-foreground hover:bg-border/60",
               )}
             >
               {item}
             </button>
           ))}
-          <span className="ml-auto hidden items-center text-[9px] text-slate-500 xl:flex">By severity</span>
+          <span className="ml-auto hidden items-center text-[10px] text-muted xl:flex">By severity</span>
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
+      <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
         {visibleIncidents.length === 0 ? (
           <div className="px-3 py-8 text-center">
-            <p className="text-xs font-semibold text-slate-300">{incidents.length ? "No incidents match this filter." : "No open incidents."}</p>
-            {!incidents.length && <p className="mt-1 text-[10px] text-slate-500">New alerts will appear here.</p>}
+            <p className="text-xs font-semibold text-foreground">{incidents.length ? "No incidents match this filter." : "No open incidents."}</p>
+            {!incidents.length && <p className="mt-1 text-[11px] text-muted">New alerts will appear here.</p>}
           </div>
         ) : visibleIncidents.map((incident) => {
           const id = getIncidentId(incident);
@@ -88,20 +88,20 @@ export function CurrentIncident({
           const unacknowledged = ["Pending", "Received", "New"].includes(incident.status);
 
           return (
-            <article key={id} className={cn("border-l-[3px] border-b border-slate-800/90", selected ? "border-l-blue-500 bg-slate-800" : unacknowledged ? "border-l-red-600 bg-slate-800/70" : "border-l-transparent hover:bg-slate-800/60")}>
-              <button type="button" onClick={() => onSelect(incident)} aria-current={selected ? "true" : undefined} className="w-full px-2 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400">
+            <article key={id} className={cn("rounded-lg border border-border border-l-[3px]", selected ? "border-l-accent bg-[var(--color-icon-accent-bg)]" : unacknowledged ? "border-l-alert bg-surface/80" : "border-l-transparent bg-page hover:bg-surface")}>
+              <button type="button" onClick={() => onSelect(incident)} aria-current={selected ? "true" : undefined} className="w-full px-2.5 py-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
                 <div className="flex items-center justify-between gap-1">
-                  <span className={cn("inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-bold", severityStyles[severity])}>
+                  <span className={cn("inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold", severityStyles[severity])}>
                     {severity === 5 ? <AlertOctagon size={11} /> : severity === 3 || severity === 4 ? <TriangleAlert size={11} /> : <span aria-hidden="true">■</span>}
                     {severity} {severityLabels[severity]}
                   </span>
-                  <span className={cn("inline-flex items-center gap-1 font-mono text-[9px] font-semibold", unacknowledged ? "text-red-300" : "text-slate-400")}>
+                  <span className={cn("inline-flex items-center gap-1 font-mono text-[10px] font-semibold", unacknowledged ? "text-alert" : "text-muted")}>
                     <Clock3 size={10} />{ageLabel(incident.created_at)}{unacknowledged && " !"}
                   </span>
                 </div>
-                <p className="mt-1 truncate text-[10px] font-semibold text-slate-100">{incident.type} · {String(id || "").slice(-6).toUpperCase()}</p>
-                <p className="mt-0.5 flex items-center gap-1 truncate text-[9px] text-slate-400"><MapPin size={10} className="shrink-0" />{location || "Location unconfirmed"} · {incident.status}</p>
-                {unacknowledged && <span className="mt-1 inline-flex rounded bg-red-950/70 px-1.5 py-0.5 text-[8px] font-semibold text-red-200">Unacknowledged</span>}
+                <p className="mt-1.5 truncate text-xs font-semibold text-foreground">{incident.type} · {String(id || "").slice(-6).toUpperCase()}</p>
+                <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted"><MapPin size={11} className="shrink-0" />{location || "Location unconfirmed"} · {incident.status}</p>
+                {unacknowledged && <span className="mt-1.5 inline-flex rounded bg-[var(--color-danger-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-danger-text)]">Unacknowledged</span>}
               </button>
               {incident.status === "Pending" && (
                 <button type="button" onClick={() => onActivate(id)} className="sr-only" aria-label={`Activate incident ${String(id).slice(-6)}`}>Activate</button>

@@ -1,328 +1,315 @@
-# QuickReach — Emergency Response System
+# QuickReach — Emergency Response & Dispatch Platform
 
-QuickReach is an emergency incident reporting and dispatch platform built for low-connectivity conditions. Citizens report emergencies via a web panic button, USSD (feature phones), or a mobile app; dispatchers triage and route them to hospitals and volunteers in real time.
+QuickReach is a full-stack emergency incident reporting, triage, and multi-agency dispatch platform designed for low-connectivity environments. Citizens can trigger emergency alerts from an installable Progressive Web App (PWA) with offline queuing or via a USSD menu (`*888#` flow) for feature phones, while agencies coordinate responders, facilities, and escalations in real time.
 
+---
 
-## 📋 Table of Contents
+## Table of Contents
 
-- [Overview](#-overview)
 - [Architecture](#-architecture)
-- [Features](#-features)
+- [Core Capabilities](#-core-capabilities)
 - [Tech Stack](#-tech-stack)
-- [Quick Start](#-quick-start)
-- [API Reference](#-api-reference)
-- [Real-time Events](#-real-time-events)
-- [Database Schema](#-database-schema)
-- [Deployment](#-deployment)
-- [Testing](#-testing)
+- [Project Structure](#-project-structure)
+- [Getting Started](#-getting-started)
+- [Environment Variables](#-environment-variables)
+- [Authentication & Security](#-authentication--security)
+- [API Overview](#-api-overview)
+- [Real-Time Events (Socket.IO)](#-real-time-events-socketio)
+- [Database Models](#-database-models)
+- [PWA & Offline Support](#-pwa--offline-support)
+- [Testing & CI](#-testing--ci)
 - [Known Limitations](#-known-limitations)
-- [Contributing](#-contributing)
 - [License](#-license)
 
 ---
 
-## 🎯 Overview
+## 🏗 Architecture
 
-| Stakeholder | Problem | Solution | Status |
-|---|---|---|---|
-| **Citizens** | Can't report emergencies without a smartphone or data | Web panic button + USSD (`*xxx#`) work on any phone | ✅ |
-| **Citizens** | Can't report emergencies offline | Mobile app queues locally and syncs when connectivity returns | ✅ |
-| **Dispatchers** | Delayed awareness of new incidents | Authenticated, room-scoped Socket.io push to the dashboard | ✅ |
-| **Volunteers** | Unaware of nearby emergencies | Real GPS-based 10km proximity filtering, both for display and for push notification targeting | ✅ |
-| **Volunteers** | Anyone could self-register and immediately respond | Dispatcher approval required before a volunteer can go online or accept incidents | ✅ |
-| **Responders** | Two people responding to the same call | Atomic, race-safe incident acceptance — only one volunteer can accept a given incident | ✅ |
-| **Dispatchers** | Which hospital to route to | Real nearest-hospital calculation (haversine distance), with dispatcher-managed capacity data | ✅ |
-
-### What's real vs. what's still a demo
-
-- **Real-time volunteer tracking on the map** — ✅ the web panic page and Flutter live-status page use reporter-token-protected location updates, Socket.IO events, and polling refresh. ETA is still a straight-line estimate.
-- **IVR (voice) reporting** — 🟡 there's a UI component that simulates what an IVR call flow would look like for demo purposes; it doesn't place real calls or create real incidents.
-- **Video calls** — ✅ real. The video SOS feature embeds an actual Jitsi Meet video room per incident.
-- **Chat encryption** — ❌ not implemented. Chat runs over standard HTTPS/WSS transport encryption only, no end-to-end encryption layer.
-- **Automated triage scoring** — ✅ category, critical answers, keywords, duplicate count, and reporter history contribute to a 1–5 score; dispatchers can override it with a recorded reason.
-
----
-
-## 🏗️ Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        QUICKREACH SYSTEM                          │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                     │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐        │
-│  │   Citizen    │    │  Dispatcher  │    │  Volunteer   │        │
-│  │ Flutter App  │    │  React Web   │    │  React Web   │        │
-│  │ (REST only,  │    │ (REST + WS)  │    │ (REST + WS)  │        │
-│  │  no sockets) │    │              │    │              │        │
-│  └──────┬───────┘    └──────┬───────┘    └──────┬───────┘        │
-│         │                   │                   │                 │
-│         └───────────────────┼───────────────────┘                 │
-│                              │                                     │
-│                    ┌─────────▼─────────┐                          │
-│                    │   Express REST API │                          │
-│                    │   Socket.io        │                          │
-│                    │   (JWT-authed on   │                          │
-│                    │    both surfaces)  │                          │
-│                    └─────────┬─────────┘                          │
-│                              │                                     │
-│              ┌───────────────┼───────────────┐                    │
-│              │               │               │                    │
-│        ┌─────▼─────┐   ┌─────▼─────┐   ┌─────▼─────┐              │
-│        │  MongoDB  │   │   Redis   │   │  Africa's │              │
-│        │ (primary  │   │ (USSD     │   │  Talking  │              │
-│        │  store)   │   │  sessions,│   │  (SMS +   │              │
-│        │           │   │  BullMQ)  │   │   USSD)   │              │
-│        └───────────┘   └───────────┘   └───────────┘              │
-└─────────────────────────────────────────────────────────────────┘
+```text
+┌──────────────────────────────────────────────────────────────────────────┐
+│                           QUICKREACH PLATFORM                            │
+├──────────────────────────────────────────────────────────────────────────┤
+│                                                                          │
+│   Citizen PWA (React + Vite)         Operations Web (React + Vite)       │
+│   • Hold-to-send SOS & tracking      • Super Admin Console               │
+│   • IndexedDB offline alert queue    • Dispatcher Queue & Map            │
+│   • Dynamic MongoDB coverage areas   • Volunteer Mode & History          │
+│   • First-Aid guide (EN / አማርኛ)      • Web Push + Live Chat + Video SOS  │
+│                 │                                   │                    │
+│                 └─────────────────┬─────────────────┘                    │
+│                                   │ HTTPS / WSS                          │
+│                                   │ (httpOnly JWT cookies + X-CSRF-Token)│
+│                         ┌─────────▼──────────┐                           │
+│                         │  Express 5 API     │                           │
+│                         │  + Socket.IO       │◄──── POST /ussd (USSD)    │
+│                         └─────────┬──────────┘                           │
+│                                   │                                      │
+│         ┌─────────────────────────┼─────────────────────────┐            │
+│         ▼                         ▼                         ▼            │
+│   ┌───────────┐           ┌───────────────┐         ┌──────────────┐     │
+│   │  MongoDB  │           │ Redis + BullMQ│         │ Integrations │     │
+│   │ (Mongoose)│           │ (Optional in  │         │ • Web Push   │     │
+│   │           │           │  local dev;   │         │ • SMTP Email │     │
+│   │           │           │  queues/socket│         │ • Jitsi Meet │     │
+│   └───────────┘           │  adapter/USSD)│         └──────────────┘     │
+│                           └───────────────┘                              │
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
-The web dispatcher/volunteer clients authenticate their Socket.io connection with the same JWT used for REST calls and are placed in role-scoped rooms server-side (dispatchers/admins see full incident data; volunteers see phone numbers masked). Anonymous citizen sockets can only join the room for the one incident they hold a valid access token for. The Flutter mobile app does not use sockets at all — see Known Limitations.
+---
+
+## ✨ Core Capabilities
+
+### Citizens (No Account Required for SOS)
+- **One-hold Emergency Alert (`HomeAlertPage`)**: Captures GPS coordinates, falls back to last-known location or active agency coverage areas loaded from `/api/agencies/public-areas`, and queues alerts in IndexedDB when offline (`useOfflineAlertSync`).
+- **5-Second Accidental Cancellation Window**: Immediate self-cancel or post-window false-alarm review request.
+- **Live Incident Tracking (`/track/:incidentId`)**: Token-scoped timeline, responder map, ETA, quick replies, live chat, and Jitsi video link sharing.
+- **USSD Reporting (`POST /ussd`)**: Multi-step feature-phone menu supporting Medical, Fire, and Police selection across configured locations.
+- **Multilingual First-Aid Guide (`/first-aid`)**: English and Amharic (`አማርኛ`) guidance for bleeding, CPR, and breathing emergencies, plus configured official emergency numbers.
+
+### Volunteers
+- **Agency-Scoped Onboarding**: Apply to an active `health` or `fire` agency with email verification and dispatcher approval before going online.
+- **Availability & GPS Sync (`VolunteerMode`)**: Toggle online/offline status, stream GPS updates, discover nearby unassigned incidents, and run the 3-point safety checklist (`ppe`, `scene_safe`, `communication`) before marking `En route`.
+- **Race-Safe Acceptance & Help Requests**: Atomic conditional acceptance (`volunteer-accept`) guarantees only one responder claims an incident, with a panic/help button (`POST /api/volunteers/me/help`) alerting agency dispatchers.
+
+### Dispatchers
+- **Agency-Scoped Operations (`/dashboard`, `/incidents`)**: Real-time Socket.IO queue sorted by severity, live responder/facility map, nearest-facility recommendation, timeline audit trail, live chat, video SOS, and outcome/note resolution modal.
+- **Volunteer & Facility Management (`/volunteers`, `/hospitals`, `/analytics`)**: Approve/reject verified volunteers, manage facility bed capacity (with 12-hour staleness indicators), and inspect agency response metrics.
+
+### Super Admins (`/admin/*`)
+- **Agencies**: Register, edit, verify, suspend (with reason), activate, and delete agencies with sub-city/radius/polygon coverage.
+- **Staff Accounts**: Invite dispatchers via email (no default passwords), resend invitations, edit agency assignments, activate/deactivate, and delete accounts via confirmation modals with required audit reasons.
+- **Abuse & Trust Review**: Monitor velocity-flagged reporters, callback verification flags, and strike counts; lift or apply restrictions with full audit logging.
+- **Audit Log & Global Settings**: Searchable audit log with CSV export and configurable escalation timers, volunteer radii, abuse thresholds, and official emergency numbers.
 
 ---
 
-## ✨ Features
+## 🛠 Tech Stack
 
-### For Citizens 👤
-
-| Feature | Status |
+| Layer | Technologies |
 |---|---|
-| Web panic button (type + location + description) | ✅ |
-| USSD reporting via feature phone (`*xxx#`, no smartphone/data needed) | ✅ |
-| Offline incident creation on mobile, synced when back online | ✅ |
-| Automatic GPS capture (web and mobile) | ✅ |
-| Live chat with dispatch, scoped to your own incident | ✅ |
-| Video call with a responder | ✅ |
-| First Aid guide (CPR, bleeding control, etc.) | ✅ |
-| Citizen web map with real responder position | ✅ |
-| Mobile live status and responder map | ✅ Socket.IO updates with 10-second polling fallback |
-
-### For Dispatchers 🎛️
-
-| Feature | Status |
-|---|---|
-| Live incident dashboard (Socket.io push, not polling) | ✅ |
-| Incident status workflow: Pending → Acknowledged → Dispatched → En route → On scene → Resolved, enforced server-side | ✅ |
-| Nearest-hospital recommendation with real distance/ETA math | ✅ |
-| Hospital capacity management (create/update via API) | ✅ |
-| Volunteer approval queue (approve/reject new volunteer registrations) | ✅ |
-| Analytics dashboard (incident trends, response times, hospital load) | ✅ |
-| Automated incident priority/triage scoring and dispatcher override | ✅ |
-| "Top reporters" leaderboard | Removed to protect people reporting repeated emergencies |
-| Abuse safeguards: velocity flags, dispatcher callback, phone verification, time-limited strikes, and super-admin review | ✅ |
-| Facility bed freshness warning after 12 hours | ✅ |
-| Agency and date-filtered analytics | ✅ |
-| Volunteer skill selection, safety checklist, navigation and help request | ✅ |
-
-### For Volunteers 🚑
-
-| Feature | Status |
-|---|---|
-| Dispatcher approval required before going active | ✅ |
-| Online/offline toggle, with real GPS reported to the backend | ✅ |
-| Nearby-incident discovery (10km radius, real distance calculation) | ✅ |
-| One-tap incident acceptance | ✅ |
-| Race-safe acceptance — if two volunteers tap accept simultaneously, exactly one wins and the other is told the incident is taken | ✅ |
-| Push notifications, targeted to volunteers within range of the incident (dispatchers/admins always notified regardless of distance) | ✅ |
+| **Backend** | Node.js, Express 5, Mongoose 8 (MongoDB), Socket.IO 4, BullMQ 5, `jsonwebtoken`, `bcryptjs`, `express-rate-limit`, `nodemailer`, `web-push` |
+| **Frontend** | React 19, Vite 6, TypeScript + JSX, Tailwind CSS 4, Zustand 5, TanStack React Query 5, React Router 7, Axios, React Hook Form + Zod, i18next, Leaflet / React-Leaflet, `idb`, `vite-plugin-pwa` (Workbox) |
+| **Testing & Tooling** | Backend: Jest 30, Supertest, `mongodb-memory-server`, ESLint · Frontend: Vitest 3, Testing Library, MSW 2, TypeScript (`tsc --noEmit`), ESLint |
 
 ---
 
-## 🛠️ Tech Stack
+## 📁 Project Structure
 
-### Backend
-
-| Technology | Purpose |
-|---|---|
-| Node.js + Express | API server |
-| MongoDB + Mongoose | Primary data store |
-| Socket.io | Authenticated, room-scoped real-time updates |
-| Redis + BullMQ | USSD session storage (survives multi-instance deployment) and the dispatch-confirmation SMS job queue |
-| JWT (jsonwebtoken) | Stateless auth for dispatcher/volunteer/admin roles |
-| bcryptjs | Password hashing |
-| express-rate-limit | Rate limiting on auth and incident-creation endpoints |
-| web-push | Push notifications (VAPID) |
-
-### Frontend (Web)
-
-| Technology | Purpose |
-|---|---|
-| React + Vite | UI framework and build tool |
-| TailwindCSS | Styling |
-| Leaflet | Maps |
-| Socket.io Client | Real-time updates (authenticated) |
-
-### Mobile (Flutter)
-
-| Technology | Purpose |
-|---|---|
-| Flutter + BLoC | App framework and state management |
-| sqflite | Local offline incident queue |
-| Dio | HTTP client (REST only — no real-time socket connection) |
-| Geolocator | GPS |
-| Workmanager | Background sync of queued offline incidents |
-
-### External Services
-
-| Service | Purpose |
-|---|---|
-| Africa's Talking | SMS delivery and USSD gateway |
-| MongoDB Atlas | Managed database hosting (or self-hosted MongoDB) |
-| Redis | Required in production — USSD sessions and the SMS job queue both depend on it |
+```text
+Quickreach/
+├── .github/workflows/ci.yml      # GitHub Actions verification pipeline
+├── backend/
+│   ├── .env.example              # Backend environment template
+│   ├── src/
+│   │   ├── app.js                # Express app + CORS + CSRF + route mounting
+│   │   ├── index.js              # Server boot, DB/Redis init, workers, sweeper
+│   │   ├── config/               # Env, CORS policy, defaults, messages
+│   │   ├── lib/                  # Auth/cookies/CSRF, MongoDB, Redis, push, SMS
+│   │   ├── middleware/           # Role guards, rate limiters, incident-token access
+│   │   ├── models/               # Mongoose schemas (User, Incident, AuditLog, etc.)
+│   │   ├── modules/              # abuse, accounts, agencies, escalation, incidents
+│   │   ├── queues/               # BullMQ queue definitions
+│   │   ├── routes/               # analytics, hospitals, messages, push, stats, system, volunteers
+│   │   ├── scripts/              # seedDemo.js, createPrivilegedUser.js, migrateRoles.js, checkPaths.js
+│   │   ├── services/             # canary, hospitalRecommendation, incidentNotifier, incidentTimeline, publicStats, pushFanout
+│   │   ├── sockets/              # Socket.IO server, rooms, Redis adapter
+│   │   ├── ussd/                 # USSD menu state machine
+│   │   └── workers/              # emailWorker, escalationWorker, incidentIntakeWorker, incidentSmsWorker
+│   └── tests/                    # safety-net + phase1..4 + Redis refresh tests
+└── frontend/
+    ├── index.html                # App shell & PWA meta tags
+    ├── vite.config.js            # Vite + Vitest + VitePWA (injectManifest) config
+    ├── public/                   # PWA icons (SVG + 192/512/maskable/apple-touch PNGs)
+    └── src/
+        ├── app/                  # ErrorBoundary, RoleGuard, authStore, uiStore
+        ├── components/           # AuthProvider, WorkspaceLayout, AppSidebar, EmergencyChat, NotificationSystem, PwaInstallPrompt, etc.
+        ├── design/               # Reusable UI primitives, shells, privacy/terms pages
+        ├── features/             # Typed API modules & offline alert queue (idb)
+        ├── lib/                  # Axios client, Socket.IO client, i18n
+        ├── locales/              # en.json translations
+        ├── mocks/                # MSW fixtures & handlers (dev/tests only)
+        ├── pages/                # Citizen, Volunteer, Dispatcher, SuperAdmin, Auth pages
+        └── service-worker.js     # Workbox precaching, runtime caching, push notifications
+```
 
 ---
 
-## 🚀 Quick Start
+## 🚀 Getting Started
 
 ### Prerequisites
 
-```bash
-Node.js >= 18.0.0
-MongoDB >= 6.0.0
-Redis >= 6.2.0        # required — USSD sessions and the SMS job queue depend on it
-Flutter >= 3.0.0       # only if working on the mobile app
-```
+- **Node.js** >= 22 (recommended; CI runs Node 22)
+- **MongoDB** >= 6.0
+- **Redis** >= 6.2 (optional locally when `ENABLE_REDIS=false`; required in multi-instance production)
 
-### Backend setup
+### 1. Backend Setup
 
 ```bash
 cd backend
 npm install
+cp .env.example .env
+# Edit backend/.env with your MONGO_URI and a 32+ char JWT_SECRET & ABUSE_HASH_SECRET
+```
 
-# Create backend/.env with at least:
-#   MONGO_URI=mongodb://localhost:27017/quickreach
-#   JWT_SECRET=<a long random string — the server refuses to boot without this>
-#   REDIS_URL=redis://127.0.0.1:6379
-#   NODE_ENV=development   # set to "production" on real deployments; demo seeding is disabled then
+Seed demo agencies, facilities, settings, and the development super admin account (`super@gmail.com` / `super123`, disabled when `NODE_ENV=production`):
 
-# Seed demo agencies/facilities and the single development super admin:
-npm run seed:demo
-# Demo-only credentials: super@gmail.com / super123
-
+```bash
+npm run seed
 npm run dev
 ```
 
-The server will exit immediately with a clear error if `JWT_SECRET` is missing — this is intentional, not a bug.
+Or create a privileged user explicitly:
 
-### Account setup
+```bash
+npm run create-user
+```
 
-Sign in as the seeded super admin to create agencies and invite dispatchers assigned to an agency. Volunteers register through the volunteer page, choose an active health or fire agency, and wait for that agency's dispatcher to approve them. Citizens can register separately, and anyone can send a public emergency alert without an account. The seeded credentials are for development only.
-
-### Frontend setup
+### 2. Frontend Setup
 
 ```bash
 cd frontend
 npm install
-npm run dev
 ```
 
-Set `VITE_API_URL` (or `VITE_API_BASE_URL`) in a `.env` file if the backend isn't running on the frontend's default proxy target.
+Create `frontend/.env` if your backend is not on the Vite proxy default (`http://localhost:3000`):
 
-### Mobile setup
+```env
+VITE_API_URL=http://localhost:3000
+```
+
+Run in development or preview the production PWA build:
 
 ```bash
-cd rapidaid
-flutter pub get
-flutter run --dart-define=QUICKREACH_API_URL=http://<your-backend-host>:3000
+npm run dev       # http://localhost:5173
+# or test the built PWA + service worker:
+npm run build && npm run preview
 ```
 
-The default API URL (`http://10.0.2.2:3000`) only works from the Android emulator talking to a backend running on the same machine — you must override it for a physical device or a deployed backend.
-
 ---
 
-## 📡 API Reference
+## ⚙️ Environment Variables
 
-All endpoints are prefixed with the backend's base URL. Auth-required endpoints expect `Authorization: Bearer <token>`.
+### Backend (`backend/.env`)
 
-| Method | Path | Auth | Purpose |
-|---|---|---|---|
-| POST | `/api/auth/register` | none | Register as citizen or volunteer (rate-limited) |
-| POST | `/api/auth/login` | none | Log in (rate-limited) |
-| POST | `/api/auth/admin/create-user` | admin | Create a dispatcher/admin account |
-| POST | `/api/incidents/public` | none | Create an incident (panic button; rate-limited) |
-| GET | `/api/settings/public` | none | Configured official emergency numbers and SMS fallback number |
-| GET | `/api/incidents` | volunteer/dispatcher/admin | List incidents (phone numbers masked for volunteers) |
-| GET | `/api/incidents/:id` | incident access token or team | Get one incident |
-| GET | `/api/incidents/:id/recommendation` | dispatcher/admin | Nearest hospital + ETA + capacity |
-| GET | `/api/incidents/:id/timeline` | dispatcher/admin | Full event timeline |
-| PATCH | `/api/incidents/:id/status` | dispatcher/admin | Update status (enforces valid transitions) |
-| POST | `/api/incidents/:id/volunteer-accept` | volunteer/dispatcher/admin | Accept an incident (atomic, race-safe) |
-| GET | `/api/hospitals` | none | List hospitals |
-| POST | `/api/hospitals` | dispatcher/admin | Add a hospital |
-| PATCH | `/api/hospitals/:id` | dispatcher/admin | Update hospital capacity/details |
-| GET | `/api/volunteers/online` | none | List online, approved volunteers |
-| GET | `/api/volunteers/pending` | dispatcher/admin | List volunteers awaiting approval |
-| PATCH | `/api/volunteers/:id/approval` | dispatcher/admin | Approve/reject a volunteer |
-| GET | `/api/volunteers/me` | volunteer/dispatcher/admin | Own profile |
-| PATCH | `/api/volunteers/me/status` | volunteer/dispatcher/admin | Update online status + GPS |
-| GET | `/api/volunteers/me/history` | volunteer | Personal response history |
-| POST | `/api/volunteers/me/help` | volunteer | Alert dispatchers with the volunteer's current location |
-| GET | `/api/messages/:incidentId` | incident access token or team | Get chat messages |
-| POST | `/api/messages` | incident access token or team | Send a chat message |
-| GET | `/api/analytics/overview` | dispatcher/admin | Dashboard metrics |
-| GET | `/api/stats/public` | none | Aggregate counts only, safe for the public landing page |
-| POST | `/ussd` | Africa's Talking gateway | USSD webhook |
-
----
-
-## ⚡ Real-time Events
-
-Socket.io connections authenticate via `socket.handshake.auth.token` (the same JWT as REST calls). Dispatchers/admins join a `team:privileged` room and receive full incident data; volunteers join `team:volunteer` and receive the same events with phone numbers masked. Anonymous (citizen) sockets must call `join-incident` with their incident's access token before receiving any events for it.
-
-| Event | Who receives it | Payload |
+| Variable | Required | Description |
 |---|---|---|
-| `new-incident` | Team (role-scoped) | New incident created |
-| `incident-updated` | Team (role-scoped) | Any incident's status/assignment changed |
-| `incident-{id}` | Team + that incident's room | That specific incident changed |
-| `message-{incidentId}` | Team + that incident's room | New chat message |
-| `volunteer-updated` | Team only | A volunteer's online status/location changed |
-| `volunteer-message` | Team only | A volunteer sent a chat message (for team notification purposes) |
+| `MONGO_URI` (or `MONGODB_URI`) | Yes | MongoDB connection string |
+| `JWT_SECRET` | Yes | Signing secret for access/refresh JWTs (server exits if missing) |
+| `ABUSE_HASH_SECRET` | Recommended | Distinct secret for hashing phone/device identities |
+| `PORT` | No | Server port (default `3000`) |
+| `NODE_ENV` | No | `development`, `test`, or `production` |
+| `APP_BASE_URL` | No | Frontend base URL for email links (default `http://localhost:5173`) |
+| `CORS_ORIGINS` | No | Comma-separated allowed production frontend origins |
+| `ENABLE_REDIS` / `REDIS_URL` | No | Set `ENABLE_REDIS=false` locally without Redis; provide `REDIS_URL` in production |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | For email | SMTP settings for verification, password reset, and dispatcher invites |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_CONTACT_EMAIL` | For Web Push | Keys for `web-push` dispatcher/volunteer notifications |
+
+### Frontend (`frontend/.env`)
+
+| Variable | Description |
+|---|---|
+| `VITE_API_URL` (or `VITE_API_BASE_URL`) | Backend base URL for Axios and Socket.IO (uses relative paths / Vite `/api` proxy if omitted) |
+| `VITE_ENABLE_MOCKS` | Set `"true"` in dev mode to activate MSW mock handlers |
 
 ---
 
-## 🗄️ Database Schema (MongoDB, via Mongoose)
+## 🔐 Authentication & Security
 
-**Incident** — `type`, `lat`/`lng`, the enforced response `status`, `reporter_phone`, `description`, agency/facility references, volunteer assignment and responder position, triage answers and score/override, duplicate merge references, `client_request_id` (idempotency key), cancellation and outcome data, timestamps.
-
-**Volunteer** — `name`, `email`, `password` (hashed), `role` (`citizen`/`volunteer`/`dispatcher`/`admin`), `approval_status` (`pending`/`approved`/`rejected`), `is_online`, `lat`/`lng`, `push_subscriptions`, timestamps.
-
-**Hospital** — `name`, `lat`/`lng`, `capacity`, `available_beds`, `contact`.
-
-**Message** — `incident_id`, `sender` (`citizen`/`volunteer`/`dispatcher`), `message`, `created_at`.
+- **Browser Sessions via `httpOnly` Cookies:** `/api/auth/login`, `/api/auth/register`, and `/api/auth/refresh` issue `httpOnly` `quickreach_access_token` (15m default) and `quickreach_refresh_token` (single-use rotated in Redis or local fallback) cookies. The frontend sends requests with `withCredentials: true` and does **not** store JWTs in `localStorage`.
+- **CSRF Protection:** Auth responses issue a `quickreach_csrf_token` cookie; state-changing cookie-authenticated requests (`POST`, `PUT`, `PATCH`, `DELETE`) must supply a matching `X-CSRF-Token` header verified with `crypto.timingSafeEqual`. Non-browser API clients may still authenticate using `Authorization: Bearer <token>`.
+- **Role & Agency Scoping:** Middleware (`authMiddleware`, `requireRoles`) enforces `citizen`, `volunteer`, `dispatcher`, and `super_admin` permissions, and agency-scoped endpoints isolate data per agency.
+- **Abuse Controls:** Rate limiting (`express-rate-limit`), velocity tracking, callback/phone verification flags, and 90-day decaying false-alarm strikes with super-admin review.
 
 ---
 
-## 🚢 Deployment
+## 📡 API Overview
 
-- The backend requires `MONGO_URI`/`MONGODB_URI`, `JWT_SECRET`, and `REDIS_URL` to be set — it will refuse to start or silently misbehave without them.
-- Set `NODE_ENV=production` to disable automatic demo-account seeding on boot.
-- Requires case-sensitive filesystem awareness: all `require()` paths must exactly match on-disk filenames (this has been a real bug source when developing on macOS/Windows and deploying to Linux).
-- The USSD webhook (`POST /ussd`) needs to be reachable by Africa's Talking, so it must be on a publicly accessible URL in production.
-- Redis is a hard dependency in production, not optional — both USSD sessions and the SMS confirmation queue require it.
+### Auth & Accounts (`/api/auth`)
+- `POST /api/auth/register` — Register citizen or volunteer account
+- `POST /api/auth/login` — Authenticate and set `httpOnly` + CSRF cookies
+- `POST /api/auth/refresh` — Rotate refresh token (cookie or body)
+- `POST /api/auth/logout` — Revoke refresh token and clear cookies
+- `GET /api/auth/me` — Current authenticated user profile
+- `PATCH /api/auth/change-password`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`
+- `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`
+- `GET /api/auth/invite-preview`, `POST /api/auth/activate`
+- `POST /api/auth/send-phone-verification`, `POST /api/auth/verify-phone`
+- `GET /api/auth/dispatchers` (`super_admin`)
+
+### Agencies & Super Admin (`/api/agencies`, `/api/admin`)
+- `GET /api/agencies/public-options` — Active health/fire agencies for volunteer registration
+- `GET /api/agencies/public-areas` — Active agency coverage sub-cities and centers for citizen SOS fallback
+- `GET / POST /api/agencies`, `PATCH / DELETE /api/agencies/:agencyId`
+- `GET / POST /api/agencies/:agencyId/facilities`, `PATCH /api/agencies/facilities/:facilityId`
+- `POST /api/admin/dispatchers`, `POST /api/admin/dispatchers/:userId/resend-invite`, `PATCH /api/admin/dispatchers/:userId/status`, `PATCH / DELETE /api/admin/dispatchers/:userId`
+- `GET /api/admin/restrictions`, `PATCH /api/admin/restrictions/:userId`, `GET /api/admin/review`, `PATCH /api/admin/review/:identityId`
+- `GET /api/admin/audit`, `GET / PATCH /api/admin/settings`
+
+### Incidents, Volunteers, Facilities, Messaging & System
+- `POST /api/incidents/public` — Idempotent public SOS creation (returns `incident_access_token`)
+- `GET /api/incidents`, `GET /api/incidents/:id`, `GET /api/incidents/:id/events`, `GET /api/incidents/:id/responder`
+- `POST /api/incidents/:id/location`, `POST /api/incidents/:id/cancel`
+- `POST /api/incidents/:id/acknowledge`, `PATCH /api/incidents/:id/triage`, `PATCH /api/incidents/:id/status`, `POST /api/incidents/:id/handoff`, `POST /api/incidents/:id/verify-reporter`
+- `POST /api/incidents/:id/volunteer-accept`, `POST /api/incidents/:id/volunteer-decline`, `PATCH /api/incidents/:id/progress`, `POST /api/incidents/:id/responder-location`
+- `GET /api/incidents/:id/recommendation`, `GET /api/incidents/:id/timeline`
+- `GET /api/volunteers`, `GET /api/volunteers/online`, `GET /api/volunteers/pending`, `PATCH /api/volunteers/:id/approval`, `GET /api/volunteers/me`, `GET /api/volunteers/me/history`, `PATCH /api/volunteers/me/status`, `POST /api/volunteers/me/help`, `GET /api/volunteers/help-requests`, `PATCH /api/volunteers/help-requests/:id`
+- `GET /api/messages/:incidentId`, `POST /api/messages`
+- `GET /api/push/vapid-public-key`, `POST /api/push/subscribe`, `POST /api/push/unsubscribe`
+- `GET /api/analytics/overview`, `GET /api/stats/public`, `GET /api/settings/public`, `GET /health`, `POST /ussd`
 
 ---
 
-## 🧪 Testing
+## ⚡ Real-Time Events (Socket.IO)
 
-The backend uses Jest, Supertest, and mongodb-memory-server for incident lifecycle, role-scope, USSD, triage, duplicate merge, responder tracking, escalation, abuse counters, verification, and strike tests. Run it with `npm test --prefix backend` (local MongoMemoryServer needs permission to bind a loopback port).
+Connections authenticate via `httpOnly` cookie (`quickreach_access_token`) or `socket.handshake.auth.token` and auto-join role-scoped rooms (`agency:{agencyId}`, `volunteer:{userId}`, or `team:super-admin`). Citizens and responders join `incident:{incidentId}` via `join-incident` (verified by `incident_access_token` or assignment/agency).
 
-Incident velocity counters use Redis when available and a TTL-based process-local fallback during Redis outages. Phone and device identities are stored as keyed hashes; `ABUSE_HASH_SECRET` should be set to a random secret distinct from `JWT_SECRET` in deployed environments. Reports are not dropped: high-volume web reports are accepted and flagged, while the response tells clients when the form is limited and points to the configured official number and SMS/USSD fallback. Only a dispatcher-confirmed false alarm adds a strike; one warning is sent, two or three recent strikes require verification for a limited period, and five in 90 days enter the super-admin review queue.
+Key events: `new-incident`, `incident-updated`, `incident-acknowledged`, `incident-false-alarm-requested`, `responder-location`, `volunteer-updated`, `volunteer-help-requested`, `volunteer-message`, and `message-{incidentId}`.
+
+---
+
+## 🗄 Database Models
+
+- **`User`** (`users` collection) — `name`, `email`, `password` (bcrypt), `role` (`citizen`, `volunteer`, `dispatcher`, `super_admin`), `agency_id`, `skills`, `approved_skills`, `approval_status`, `status`, `email_verified`, `is_online`, `lat`/`lng`, `push_subscriptions`.
+- **`Agency`** — `name`, `type` (`health`, `fire`, `police`, `other`), `coverage` (`center`, `radius_km`, `sub_cities`, `polygon`), `status`, `is_call_taker`.
+- **`Facility`** (and legacy `Hospital`) — `agency_id`, `name`, `lat`/`lng`, `capacity`, `available_beds`, `capacity_updated_at`.
+- **`Incident`** & **`IncidentEvent`** — Incident lifecycle, `client_request_id` idempotency, triage score/override, responder assignment, escalation deadlines, and append-only timeline events.
+- **`Message`**, **`VolunteerHelpRequest`**, **`AbuseIdentity`**, **`AuditLog`**, **`Settings`**.
+
+---
+
+## 📱 PWA & Offline Support
+
+- Configured via `vite-plugin-pwa` (`strategies: "injectManifest"`) in [frontend/vite.config.js](file:///home/mulu/Personal%20Project/Quickreach/frontend/vite.config.js) with [frontend/src/service-worker.js](file:///home/mulu/Personal%20Project/Quickreach/frontend/src/service-worker.js).
+- Includes PNG (`192x192`, `512x512`, `maskable`, `apple-touch-icon`) and SVG icons, `NetworkFirst` caching for public non-PII configuration endpoints, IndexedDB offline SOS queuing (`frontend/src/features/alert/offlineQueue.ts`), Web Push handling, and an install prompt (`PwaInstallPrompt`).
+
+---
+
+## 🧪 Testing & CI
+
+CI runs on every push and pull request (`.github/workflows/ci.yml`):
+
+```bash
+# Backend checks
+npm run lint --prefix backend
+npm run check:paths --prefix backend
+npm test --prefix backend
+
+# Frontend checks
+npm run typecheck --prefix frontend
+npm run lint --prefix frontend
+npm test --prefix frontend
+npm run build --prefix frontend
+```
 
 ---
 
 ## ⚠️ Known Limitations
 
-- Estimated responder ETA is a straight-line approximation, not a routing-provider ETA.
-- No chat encryption beyond standard transport-layer HTTPS/WSS.
-- The configured official numbers and SMS fallback number must be supplied and verified for the deployment region before launch.
-- Phone-code verification and dispatcher callback requirements still need complete citizen-facing flows; the backend endpoints and safeguards are present.
-- Agency management, incident handoff, audit export, FCM delivery, and Amharic localization still need end-to-end UI work.
-- Legal review, real agency partnerships and a supervised pilot remain future work.
-
----
-
-## 🤝 Contributing
-
-This is currently a small, actively-developed project without a formal contribution process yet. If you'd like to contribute, open an issue describing the change before submitting a pull request.
+- Responder ETA uses straight-line haversine estimation rather than road-network turn-by-turn routing.
+- Chat relies on HTTPS/WSS transport encryption without end-to-end key exchange.
+- `IVRSimulator` is a UI simulator for call-flow demonstration rather than a live telephony integration.
+- Production deployments must provide valid `SMTP_*`, `VAPID_*`, `REDIS_URL`, and regional emergency fallback numbers (`official_numbers`, `sms_fallback_number`).
 
 ---
 

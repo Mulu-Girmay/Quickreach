@@ -73,8 +73,8 @@ export function HospitalManagementPage() {
   const agencyNames = new Map(agencies.map((agency) => [String(agency._id), agency.name]));
 
   return (
-    <div className="min-w-0 flex-1 p-5 sm:p-8 lg:p-12">
-      <div className="mx-auto max-w-6xl">
+    <div className="min-w-0 flex-1">
+      <div>
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="mb-2 text-xs font-black uppercase tracking-[0.3em] text-alert">Agency operations</p>

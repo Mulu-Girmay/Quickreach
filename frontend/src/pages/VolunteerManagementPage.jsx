@@ -49,7 +49,7 @@ export function VolunteerManagementPage() {
   };
 
   return (
-    <div className="min-w-0 flex-1 flex flex-col h-screen overflow-hidden">
+    <div className="min-w-0 flex-1 flex flex-col">
         <VolunteerManagementTab
           volunteers={volunteers}
           loading={loading}

@@ -54,8 +54,8 @@ export function AnalyticsPage() {
   const maxDailyIncidents = Math.max(1, ...(data?.incident_trends || []).map((row) => Number(row.incidents) || 0));
 
   return (
-    <div className="min-w-0 flex-1 p-5 sm:p-8">
-      <div className="mx-auto max-w-7xl">
+    <div className="min-w-0 flex-1">
+      <div>
         <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-accent">

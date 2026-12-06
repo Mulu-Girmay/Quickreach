@@ -134,8 +134,8 @@ export function DispatcherDashboardPage() {
   ];
 
   return (
-    <div className="min-w-0 flex-1 overflow-y-auto p-5 sm:p-8 lg:p-12">
-        <div className="mx-auto max-w-7xl">
+    <div className="min-w-0 flex-1">
+        <div>
           {/* Top Header */}
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>

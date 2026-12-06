@@ -87,7 +87,7 @@ export function VolunteerManagementTab({
   };
 
   return (
-    <div className="flex h-full w-full flex-col overflow-y-auto bg-page p-4 sm:p-6 lg:p-8 text-foreground">
+    <div className="flex w-full flex-col bg-page text-foreground">
       {/* Header and Quick Stats */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
