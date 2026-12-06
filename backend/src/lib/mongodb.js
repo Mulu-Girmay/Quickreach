@@ -6,7 +6,9 @@ require("dotenv").config();
 if (process.platform === "win32") {
   try {
     dns.setServers(["8.8.8.8", "8.8.4.4", "1.1.1.1"]);
-  } catch (_) {}
+  } catch {
+    // Keep the platform default DNS settings if custom DNS configuration fails.
+  }
 }
 
 function maskMongoUri(uri) {

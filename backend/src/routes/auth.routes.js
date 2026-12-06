@@ -1,7 +1,12 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const { Volunteer } = require("../models");
-const { generateToken, authMiddleware } = require("../lib/auth");
+const {
+  issueTokenPair,
+  consumeRefreshToken,
+  revokeRefreshToken,
+  authMiddleware,
+} = require("../lib/auth");
 const { requireRoles } = require("../middleware/roles");
 const { registerLimiter, loginLimiter } = require("../middleware/ratelimit");
 const { sendDispatcherWelcome } = require("../lib/mailer");
@@ -37,9 +42,9 @@ router.post("/register", registerLimiter, async (req, res) => {
       is_active: true,
     });
 
-    const token = generateToken(volunteer);
+    const tokens = await issueTokenPair(volunteer);
     res.json({
-      token,
+      ...tokens,
       user: { ...volunteer.toObject(), password: undefined },
       volunteer: { ...volunteer.toObject(), password: undefined },
     });
@@ -69,9 +74,9 @@ router.post("/login", loginLimiter, async (req, res) => {
       return res.status(403).json({ error: "This account has been deactivated. Contact an administrator." });
     }
 
-    const token = generateToken(volunteer);
+    const tokens = await issueTokenPair(volunteer);
     res.json({
-      token,
+      ...tokens,
       user: { ...volunteer.toObject(), password: undefined },
       volunteer: { ...volunteer.toObject(), password: undefined },
     });
@@ -79,6 +84,42 @@ router.post("/login", loginLimiter, async (req, res) => {
     console.error("Login error:", err);
     res.status(500).json({ error: "Login failed" });
   }
+});
+
+router.post("/refresh", async (req, res) => {
+  const refreshToken = req.body?.refreshToken;
+  if (!refreshToken || typeof refreshToken !== "string") {
+    return res.status(400).json({ error: "Refresh token is required" });
+  }
+
+  try {
+    const userId = await consumeRefreshToken(refreshToken);
+    if (!userId) return res.status(401).json({ error: "Invalid refresh token" });
+
+    const user = await Volunteer.findById(userId);
+    if (!user || user.is_active === false) {
+      return res.status(401).json({ error: "Invalid refresh token" });
+    }
+
+    const tokens = await issueTokenPair(user);
+    return res.json(tokens);
+  } catch (err) {
+    console.error("Refresh token error:", err);
+    return res.status(503).json({ error: "Unable to refresh session" });
+  }
+});
+
+router.post("/logout", async (req, res) => {
+  const refreshToken = req.body?.refreshToken;
+  if (refreshToken && typeof refreshToken === "string") {
+    try {
+      await revokeRefreshToken(refreshToken);
+    } catch (err) {
+      console.error("Refresh token revocation error:", err);
+      return res.status(503).json({ error: "Unable to end session" });
+    }
+  }
+  return res.json({ success: true });
 });
 
 // ── Authenticated user profile ────────────────────────────────────────────────

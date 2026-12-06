@@ -68,7 +68,7 @@ const init = (server, allowedOrigins) => {
           if (!valid) {
             return ack({ ok: false, error: "Invalid incident token" });
           }
-        } catch (err) {
+        } catch {
           return ack({ ok: false, error: "Invalid incident id" });
         }
 

@@ -72,46 +72,50 @@ const text = typeof req.body.text === "string" ? req.body.text : "";
         break;
 
       case STATES.PICK_TYPE:
-        const types = { 1: "Medical", 2: "Fire", 3: "Police" };
-        const selectedType = types[lastInput];
+        {
+          const types = { 1: "Medical", 2: "Fire", 3: "Police" };
+          const selectedType = types[lastInput];
 
-        if (!selectedType) {
-          response = `CON Invalid Choice.
+          if (!selectedType) {
+            response = `CON Invalid Choice.
 1. Medical
 2. Fire
 3. Police`;
-        } else {
-          await updateSession(sessionId, STATES.PICK_LOCATION, {
-            type: selectedType,
-          });
-          response = `CON Emergency: ${selectedType}
+          } else {
+            await updateSession(sessionId, STATES.PICK_LOCATION, {
+              type: selectedType,
+            });
+            response = `CON Emergency: ${selectedType}
 Choose Location:
 1. Current (Detect)
 2. Bole
 3. Piassa
 4. Arada`;
+          }
+          break;
         }
-        break;
 
       case STATES.PICK_LOCATION:
-        const locations = { 1: "Detected", 2: "Bole", 3: "Piassa", 4: "Arada" };
-        const selectedLocation = locations[lastInput];
+        {
+          const locations = { 1: "Detected", 2: "Bole", 3: "Piassa", 4: "Arada" };
+          const selectedLocation = locations[lastInput];
 
-        if (!selectedLocation) {
-          response = `CON Invalid Location.
+          if (!selectedLocation) {
+            response = `CON Invalid Location.
 1. Current
 2. Bole
 3. Piassa
 4. Arada`;
-        } else {
-          await updateSession(sessionId, STATES.CONFIRM, {
-            locationName: selectedLocation,
-          });
-          response = `CON Confirm ${session.data.type} request at ${selectedLocation}?
+          } else {
+            await updateSession(sessionId, STATES.CONFIRM, {
+              locationName: selectedLocation,
+            });
+            response = `CON Confirm ${session.data.type} request at ${selectedLocation}?
 1. Yes, Send Help
 2. No, Cancel`;
+          }
+          break;
         }
-        break;
 
       case STATES.CONFIRM:
         if (lastInput === "1") {
@@ -121,7 +125,7 @@ Choose Location:
             sessionId,
             "ussd",
           );
-          response = `END Help is coming from ${result.nearestFacility}. Reference: #QR-${result.incidentId.slice(0, 5)}`;
+          response = `END Help is coming from ${result.nearestFacility}. Reference: #QR-${String(result.incidentId).slice(0, 5)}`;
           await clearSession(sessionId);
         } else {
           response = `END Request cancelled. Stay safe.`;
@@ -207,7 +211,7 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
       hospitalId = nearest.hospital._id;
       hospitalName = nearest.hospital.name;
     }
-  } catch (err) {
+  } catch {
     console.log("[HOSPITAL] No hospitals found, using default");
   }
 
@@ -229,7 +233,7 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
   }
 
   const trimmedPhone = String(phone || "").trim();
-  const alreadyPrefixed = /^(USSD|WEB|MOBILE)[\s\-]/i.test(trimmedPhone);
+  const alreadyPrefixed = /^(USSD|WEB|MOBILE)[\s-]/i.test(trimmedPhone);
   const formattedPhone = alreadyPrefixed
     ? trimmedPhone
     : originPrefix

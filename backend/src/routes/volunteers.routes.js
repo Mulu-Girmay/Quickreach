@@ -61,18 +61,23 @@ router.get(
   },
 );
 
-router.get("/online", async (req, res) => {
-  try {
-    const volunteers = await Volunteer.find({
-      is_online: true,
-      approval_status: "approved",
-    }).select("-password -push_subscriptions");
-    res.json({ volunteers });
-  } catch (err) {
-    console.error("Fetch volunteers error:", err);
-    res.status(500).json({ error: "Failed to fetch volunteers" });
-  }
-});
+router.get(
+  "/online",
+  authMiddleware,
+  requireRoles("dispatcher", "super_admin", "admin"),
+  async (req, res) => {
+    try {
+      const volunteers = await Volunteer.find({
+        is_online: true,
+        approval_status: "approved",
+      }).select("-password -push_subscriptions");
+      res.json({ volunteers });
+    } catch (err) {
+      console.error("Fetch volunteers error:", err);
+      res.status(500).json({ error: "Failed to fetch volunteers" });
+    }
+  },
+);
 
 router.get(
   "/pending",

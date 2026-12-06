@@ -52,7 +52,6 @@ function createApp() {
   // Fallback error handler: any thrown/rejected error that a route didn't
   // catch itself lands here as a clean JSON 500 instead of Express's
   // default HTML stack trace (which leaks internals to API clients).
-  // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
     console.error("Unhandled error:", err);
     if (res.headersSent) return next(err);

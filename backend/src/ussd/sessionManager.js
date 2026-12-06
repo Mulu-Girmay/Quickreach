@@ -34,7 +34,7 @@ const getSession = async (sessionId) => {
         if (raw) {
           try {
             return JSON.parse(raw);
-          } catch (err) {
+          } catch {
             console.error(`[USSD] Corrupted session data for ${sessionId}, resetting.`);
             return { state: STATES.START, data: {} };
           }

@@ -168,7 +168,7 @@ router.get(
 
       const recommendation = await buildIncidentRecommendation(incident);
       res.json({ recommendation });
-    } catch (err) {
+    } catch {
       res.status(500).json({ error: "Failed to get recommendation" });
     }
   },
@@ -187,7 +187,7 @@ router.get(
 
       const timeline = await buildIncidentTimeline(incident);
       res.json({ timeline });
-    } catch (err) {
+    } catch {
       res.status(500).json({ error: "Failed to get timeline" });
     }
   },

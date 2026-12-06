@@ -1,31 +1,24 @@
 const mongoose = require("mongoose");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 
-let mongod;
+let mongoServer;
 
 const connect = async () => {
-  mongod = await MongoMemoryServer.create({
-    instance: {
-      launchTimeout: 60000,
-    },
-  });
-  const uri = mongod.getUri();
-  await mongoose.connect(uri);
+  mongoServer = await MongoMemoryServer.create();
+  await mongoose.connect(mongoServer.getUri());
 };
 
 const clearDatabase = async () => {
-  const collections = mongoose.connection.collections;
-  for (const key of Object.keys(collections)) {
-    await collections[key].deleteMany({});
-  }
+  await Promise.all(
+    Object.values(mongoose.connection.collections).map((collection) =>
+      collection.deleteMany({}),
+    ),
+  );
 };
 
 const closeDatabase = async () => {
-  if (mongoose.connection.readyState !== 0) {
-    await mongoose.connection.dropDatabase();
-    await mongoose.connection.close();
-  }
-  if (mongod) await mongod.stop();
+  if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+  if (mongoServer) await mongoServer.stop();
 };
 
 module.exports = { connect, clearDatabase, closeDatabase };

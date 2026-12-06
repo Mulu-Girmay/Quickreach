@@ -117,35 +117,6 @@ router.get(
         };
       });
 
-      const reporterCounts = new Map();
-      for (const incident of incidents) {
-        const reporter = String(incident.reporter_phone || "Unknown");
-        const current = reporterCounts.get(reporter) || {
-          name: reporter,
-          responses: 0,
-          lastIncidentAt: null,
-        };
-        current.responses += 1;
-        const created = toDate(incident.created_at);
-        if (
-          created &&
-          (!current.lastIncidentAt || created > current.lastIncidentAt)
-        ) {
-          current.lastIncidentAt = created;
-        }
-        reporterCounts.set(reporter, current);
-      }
-
-      const topReporters = Array.from(reporterCounts.values())
-        .sort((a, b) => b.responses - a.responses)
-        .slice(0, 5)
-        .map((item) => ({
-          name: item.name,
-          responses: item.responses,
-          stars: Math.min(5, Math.max(1, item.responses)),
-          lastIncidentAt: item.lastIncidentAt,
-        }));
-
       const zoneCounts = new Map();
       for (const incident of incidents) {
         const lat = Number(incident.lat);
@@ -230,7 +201,6 @@ router.get(
         incident_trends: incidentTrends,
         emergency_distribution: emergencyDistribution,
         hospital_load: hospitalLoad,
-        top_reporters: topReporters,
         incident_hotspots: incidentHotspots,
         volunteer_activity: volunteerActivity,
         recent_messages: messages

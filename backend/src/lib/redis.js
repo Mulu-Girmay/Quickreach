@@ -74,7 +74,9 @@ const pingRedis = async (url = REDIS_URL, timeoutMs = 1200) => {
         client.removeAllListeners();
         try {
           client.disconnect();
-        } catch (_) {}
+        } catch {
+          // The client is already being discarded.
+        }
       }
     };
 
@@ -131,6 +133,7 @@ const initRedis = async () => {
 };
 
 const isRedisAvailable = () => redisAvailable;
+const isRedisEnabled = () => !isRedisExplicitlyDisabled;
 
 const getConnection = () => {
   if (isRedisExplicitlyDisabled) return null;
@@ -169,6 +172,7 @@ module.exports = {
   pingRedis,
   initRedis,
   isRedisAvailable,
+  isRedisEnabled,
   getBoundedRedisConnection,
   createBoundedConnection,
 };

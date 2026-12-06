@@ -8,14 +8,13 @@ const createUser = async (overrides = {}) => {
   const user = await Volunteer.create({
     name: "Test User",
     email: `user-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`,
-    password: "hashedpassword123",
+    password: "not-used-by-these-tests",
     role: "volunteer",
     approval_status: "approved",
     is_active: true,
     ...overrides,
   });
-  const token = generateToken(user);
-  return { user, token };
+  return { user, token: generateToken(user) };
 };
 
 module.exports = { buildApp, createUser };

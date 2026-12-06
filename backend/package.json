@@ -6,6 +6,8 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
+    "lint": "../frontend/node_modules/.bin/eslint --config ../frontend/eslint.config.js src tests --global require --global module --global process --global __dirname --global __filename --global Buffer --global exports --global global --global setImmediate --global clearImmediate --global setTimeout --global clearTimeout --global setInterval --global clearInterval --global describe --global test --global expect --global jest --global beforeAll --global afterAll --global beforeEach --global afterEach",
+    "check:paths": "node src/scripts/checkPaths.js",
     "test": "cross-env NODE_ENV=test jest --runInBand",
     "test:watch": "cross-env NODE_ENV=test jest --runInBand --watch",
     "test:coverage": "cross-env NODE_ENV=test jest --runInBand --coverage",

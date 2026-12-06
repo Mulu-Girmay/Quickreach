@@ -1,7 +1,18 @@
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 const { Volunteer } = require("../models");
+const { getConnection, isRedisAvailable, isRedisEnabled } = require("./redis");
 
 const JWT_SECRET = process.env.JWT_SECRET;
+const ACCESS_TOKEN_TTL = process.env.ACCESS_TOKEN_TTL || "15m";
+const REFRESH_TOKEN_TTL_SECONDS = Number(
+  process.env.REFRESH_TOKEN_TTL_SECONDS || 7 * 24 * 60 * 60,
+);
+const REFRESH_KEY_PREFIX = "quickreach:refresh:";
+const localRefreshSessions = new Map();
+const consumeRefreshScript =
+  "local value = redis.call('GET', KEYS[1]); " +
+  "if value then redis.call('DEL', KEYS[1]); end; return value";
 
 if (!JWT_SECRET) {
   throw new Error(
@@ -11,10 +22,71 @@ if (!JWT_SECRET) {
 
 const generateToken = (user) => {
   return jwt.sign(
-    { id: user._id || user.id, role: user.role || "volunteer" },
+    { id: user._id || user.id, role: user.role || "volunteer", tokenType: "access" },
     JWT_SECRET,
-    { expiresIn: "7d" },
+    { expiresIn: ACCESS_TOKEN_TTL },
   );
+};
+
+const getRefreshStore = () => {
+  if (!isRedisEnabled()) return null;
+  if (!isRedisAvailable()) throw new Error("Redis is unavailable for refresh-token storage");
+  const connection = getConnection();
+  if (!connection) throw new Error("Redis refresh-token storage is unavailable");
+  return connection;
+};
+
+const issueTokenPair = async (user) => {
+  const id = String(user._id || user.id);
+  const accessToken = generateToken(user);
+  const refreshToken = jwt.sign(
+    { id, role: user.role || "volunteer", tokenType: "refresh" },
+    JWT_SECRET,
+    { expiresIn: REFRESH_TOKEN_TTL_SECONDS, jwtid: crypto.randomUUID() },
+  );
+  const decoded = jwt.decode(refreshToken);
+  const redis = getRefreshStore();
+
+  if (redis) {
+    await redis.set(`${REFRESH_KEY_PREFIX}${decoded.jti}`, id, "EX", REFRESH_TOKEN_TTL_SECONDS);
+  } else {
+    localRefreshSessions.set(refreshToken, {
+      userId: id,
+      expiresAt: Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000,
+    });
+  }
+
+  return { token: accessToken, refreshToken };
+};
+
+const consumeRefreshToken = async (token) => {
+  let decoded;
+  try {
+    decoded = jwt.verify(token, JWT_SECRET);
+  } catch {
+    return null;
+  }
+  if (decoded.tokenType !== "refresh" || !decoded.jti) return null;
+
+  const redis = getRefreshStore();
+  if (redis) {
+    const userId = await redis.eval(
+      consumeRefreshScript,
+      1,
+      `${REFRESH_KEY_PREFIX}${decoded.jti}`,
+    );
+    return userId ? String(userId) : null;
+  }
+
+  const session = localRefreshSessions.get(token);
+  localRefreshSessions.delete(token);
+  if (!session || session.expiresAt <= Date.now()) return null;
+  return session.userId;
+};
+
+const revokeRefreshToken = async (token) => {
+  const userId = await consumeRefreshToken(token);
+  return Boolean(userId);
 };
 
 // Shared by both the Express authMiddleware (below) and Socket.io's
@@ -24,9 +96,10 @@ const verifyUserFromToken = async (token) => {
   if (!token) return null;
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
+    if (decoded.tokenType !== "access") return null;
     const volunteer = await Volunteer.findById(decoded.id);
     return volunteer || null;
-  } catch (error) {
+  } catch {
     return null;
   }
 };
@@ -46,13 +119,16 @@ const authMiddleware = async (req, res, next) => {
 
     req.user = user;
     next();
-  } catch (error) {
+  } catch {
     return res.status(401).json({ error: "Invalid token" });
   }
 };
 
 module.exports = {
   generateToken,
+  issueTokenPair,
+  consumeRefreshToken,
+  revokeRefreshToken,
   authMiddleware,
   verifyUserFromToken,
   JWT_SECRET,
