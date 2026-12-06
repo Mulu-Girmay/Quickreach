@@ -235,13 +235,16 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
     const duplicate = nearby.find((item) => haversineKm(Number(lat), Number(lng), item.lat, item.lng) <= duplicateRadiusKm);
     if (duplicate) {
       const duplicateToken = crypto.randomBytes(32).toString("hex");
+      const abusePolicy = data.abuse_policy || {};
       await Incident.findByIdAndUpdate(duplicate._id, {
         $addToSet: {
           duplicate_request_ids: clientRequestId,
           access_token_hashes: crypto.createHash("sha256").update(duplicateToken).digest("hex"),
+          abuse_flags: { $each: abusePolicy.flags || [] },
+          ...(abusePolicy.phoneHash ? { reporter_phone_hashes: abusePolicy.phoneHash } : {}),
         },
         $inc: { duplicate_count: 1 },
-        $set: { updated_at: new Date() },
+        $set: { updated_at: new Date(), ...(abusePolicy.counts ? { abuse_counts: abusePolicy.counts } : {}), ...(abusePolicy.requiresVerification ? { requires_verification: true } : {}), ...(abusePolicy.needsReview ? { abuse_needs_review: true } : {}) },
       });
       const score = scoreIncident({ type: duplicate.type, description: duplicate.description, answers: duplicate.triage_answers, duplicateCount: Number(duplicate.duplicate_count || 0) + 1 });
       const updated = await Incident.findByIdAndUpdate(duplicate._id, { $set: { triage_score: score } }, { new: true });
@@ -312,6 +315,8 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
     lng,
     status: "Pending",
     reporter_phone: formattedPhone,
+    reporter_phone_hash: data.abuse_policy?.phoneHash || null,
+    reporter_phone_hashes: data.abuse_policy?.phoneHash ? [data.abuse_policy.phoneHash] : [],
     description: data.description || undefined,
     session_id: sessionId,
     hospital_id: hospitalId,
@@ -330,6 +335,11 @@ async function triggerEmergency(data, phone, sessionId = null, source = null) {
     duplicate_request_ids: [],
     duplicate_count: 0,
     cancel_window_ends_at: new Date(Date.now() + Number((await getSettings()).timers?.citizenCancelWindowSeconds || 5) * 1000),
+    abuse_flags: data.abuse_policy?.flags || [],
+    abuse_counts: data.abuse_policy?.counts || {},
+    requires_verification: Boolean(data.abuse_policy?.requiresVerification),
+    abuse_needs_review: Boolean(data.abuse_policy?.needsReview),
+    identity_device_id: data.abuse_policy?.deviceHash || null,
     });
   } catch (error) {
     if (error?.code === 11000 && clientRequestId) {

@@ -56,7 +56,7 @@ describe("Phase 3 triage and live incident flow", () => {
     const volunteer = await createUser({ email: "tracking-volunteer@example.com" });
     const accepted = await request(app).post(`/api/incidents/${created.body.incidentId}/volunteer-accept`)
       .set("Authorization", `Bearer ${volunteer.token}`);
-    expect(accepted.status).toBe(200);
+    expect(accepted.status).toBe(200, JSON.stringify(accepted.body));
     const position = await request(app).post(`/api/incidents/${created.body.incidentId}/responder-location`)
       .set("Authorization", `Bearer ${volunteer.token}`).send({ lat: 9.04, lng: 38.76 });
     expect(position.status).toBe(200);
@@ -70,5 +70,27 @@ describe("Phase 3 triage and live incident flow", () => {
       .set("x-incident-token", reporterToken).send({ reason: "no_longer_needed" });
     expect(cancelled.status).toBe(200);
     expect(cancelled.body.incident.status).toBe("Cancelled");
+  });
+
+  test("a volunteer can accept after dispatcher acknowledgement and a decliner is not offered again", async () => {
+    const created = await report({ client_request_id: "phase3-ack-accept", reporter_phone: "+251911800001" });
+    const dispatcher = await createUser({ role: "dispatcher" });
+    const acknowledged = await request(app).post(`/api/incidents/${created.body.incidentId}/acknowledge`)
+      .set("Authorization", `Bearer ${dispatcher.token}`);
+    expect(acknowledged.status).toBe(200);
+    expect(acknowledged.body.incident.status).toBe("Acknowledged");
+
+    const volunteer = await createUser({ email: "declining-volunteer@example.com" });
+    const accepted = await request(app).post(`/api/incidents/${created.body.incidentId}/volunteer-accept`)
+      .set("Authorization", `Bearer ${volunteer.token}`);
+    expect(accepted.status).toBe(200);
+    const declined = await request(app).post(`/api/incidents/${created.body.incidentId}/volunteer-decline`)
+      .set("Authorization", `Bearer ${volunteer.token}`).send({ reason: "Unable to respond" });
+    expect(declined.status).toBe(200);
+    expect(declined.body.incident.responder_declined_ids.map(String)).toContain(String(volunteer.user._id));
+
+    const reaccept = await request(app).post(`/api/incidents/${created.body.incidentId}/volunteer-accept`)
+      .set("Authorization", `Bearer ${volunteer.token}`);
+    expect(reaccept.status).toBe(409);
   });
 });

@@ -63,7 +63,7 @@ const init = (server, allowedOrigins) => {
         }
 
         try {
-          const incident = await Incident.findById(incidentId).select("access_token access_token_hashes agency_id assigned_volunteer_id");
+          const incident = await Incident.findById(incidentId).select("access_token access_token_hashes agency_id assigned_volunteer_id responder_declined_ids");
           if (!incident) {
             return ack({ ok: false, error: "Incident not found" });
           }
@@ -142,7 +142,8 @@ const configureRedisAdapter = async () => {
 const eligibleVolunteerRooms = async (incident) => {
   const type = String(incident?.type || "").toLowerCase();
   const requiredSkill = ["fire", "fire & rescue"].includes(type) ? "fire_safety" : "health";
-  if (["police", "crime", "threat", "crime or threat"].includes(type)) return [];
+  if (["police", "crime", "threat", "crime or threat"].includes(type) || incident?.requires_verification) return [];
+  const declined = new Set((incident?.responder_declined_ids || []).map(String));
   const volunteers = await Volunteer.find({
     role: "volunteer",
     email_verified: true,
@@ -152,6 +153,7 @@ const eligibleVolunteerRooms = async (incident) => {
   }).select("_id lat lng").lean();
   return volunteers
     .filter((volunteer) => {
+      if (declined.has(String(volunteer._id))) return false;
       if (volunteer.lat == null || volunteer.lng == null) return false;
       return haversineKm(Number(incident.lat), Number(incident.lng), Number(volunteer.lat), Number(volunteer.lng)) <= Number(incident.volunteer_radius_km || 5);
     })
@@ -194,6 +196,10 @@ const emitToIncident = (incidentId, eventName, payload) => {
   ioInstance.to(incidentRoom(incidentId)).emit(eventName, payload);
 };
 
+const emitToVolunteer = (userId, eventName, payload) => {
+  getIO().to(volunteerRoom(userId)).emit(eventName, payload);
+};
+
 const emitToTeamAndIncident = (incidentId, eventName, payload) => {
   const ioInstance = getIO();
   ioInstance.to(incidentRoom(incidentId)).emit(eventName, payload);
@@ -210,6 +216,7 @@ module.exports = {
   emitIncidentEvent,
   emitToTeam,
   emitToIncident,
+  emitToVolunteer,
   emitToTeamAndIncident,
   TEAM_PRIVILEGED_ROOM,
   TEAM_VOLUNTEER_ROOM,

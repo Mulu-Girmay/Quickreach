@@ -18,9 +18,9 @@ const sweepMissedEscalations = async (now = Date.now()) => {
   }
   return { checked: pending.length, fired };
 };
-const claimVolunteerStep = async (incidentId, step, update = {}) => Incident.findOneAndUpdate(
-  { _id: incidentId, volunteer_steps_fired: { $ne: step } },
-  { $addToSet: { volunteer_steps_fired: step }, $set: update },
+const claimVolunteerStep = async (incidentId, step, update = {}, conditions = {}, declinedVolunteerId = null) => Incident.findOneAndUpdate(
+  { _id: incidentId, volunteer_steps_fired: { $ne: step }, ...conditions },
+  { $addToSet: { volunteer_steps_fired: step, ...(declinedVolunteerId ? { responder_declined_ids: declinedVolunteerId } : {}) }, $set: update },
   { new: true },
 );
 const sweepVolunteerLadder = async (now = Date.now()) => {
@@ -38,7 +38,7 @@ const sweepVolunteerLadder = async (now = Date.now()) => {
       }
       for (const [step, threshold, radius] of [[2, 60000, 10], [3, 120000, 15]]) {
         if (age >= threshold && !item.volunteer_steps_fired?.includes(step)) {
-          const claimed = await claimVolunteerStep(item._id, step, { volunteer_radius_km: radius });
+        const claimed = await claimVolunteerStep(item._id, step, { volunteer_radius_km: radius }, { status: "Pending", assigned_volunteer_id: null });
           if (claimed) actions += 1;
         }
       }
@@ -46,21 +46,21 @@ const sweepVolunteerLadder = async (now = Date.now()) => {
       const assignedAge = now - new Date(item.volunteer_accepted_at || item.assigned_at || item.created_at).getTime();
       const gpsAge = item.responder_location_updated_at ? now - new Date(item.responder_location_updated_at).getTime() : assignedAge;
       if (item.status === "Dispatched" && assignedAge >= 120000 && !item.volunteer_steps_fired?.includes(4)) {
-        const claimed = await claimVolunteerStep(item._id, 4, { assigned_volunteer_id: null, assigned_volunteer_name: null, assigned_at: null, volunteer_accepted_at: null, volunteer_progress: null, status: "Pending" });
+        const claimed = await claimVolunteerStep(item._id, 4, { assigned_volunteer_id: null, assigned_volunteer_name: null, assigned_at: null, volunteer_accepted_at: null, volunteer_progress: null, status: "Pending" }, { assigned_volunteer_id: item.assigned_volunteer_id, status: "Dispatched" }, item.assigned_volunteer_id);
         if (claimed) {
           actions += 1;
           await IncidentEvent.create({ incident_id: item._id, type: "volunteer.unassigned", data: { reason: "responder_not_en_route" } });
           await emitPushToEmergencyTeam({ title: "Responder needed", body: `The assigned responder has not started travel to the ${item.type} incident.`, url: "/dispatcher", tag: `reassign-${item._id}`, data: { incidentId: String(item._id) } }, { incidentLocation: { lat: item.lat, lng: item.lng } });
         }
       } else if (gpsAge >= 90000 && !item.volunteer_steps_fired?.includes(5)) {
-        const claimed = await claimVolunteerStep(item._id, 5);
+        const claimed = await claimVolunteerStep(item._id, 5, {}, { assigned_volunteer_id: item.assigned_volunteer_id, responder_location_updated_at: item.responder_location_updated_at });
         if (claimed) {
           actions += 1;
           await IncidentEvent.create({ incident_id: item._id, type: "volunteer.location_warning", data: { reason: "responder_location_stale" } });
         }
       }
       if (gpsAge >= 180000 && !item.volunteer_steps_fired?.includes(6)) {
-        const claimed = await claimVolunteerStep(item._id, 6, { assigned_volunteer_id: null, assigned_volunteer_name: null, assigned_at: null, volunteer_accepted_at: null, volunteer_progress: null, status: "Pending" });
+        const claimed = await claimVolunteerStep(item._id, 6, { assigned_volunteer_id: null, assigned_volunteer_name: null, assigned_at: null, volunteer_accepted_at: null, volunteer_progress: null, status: "Pending" }, { assigned_volunteer_id: item.assigned_volunteer_id, responder_location_updated_at: item.responder_location_updated_at }, item.assigned_volunteer_id);
         if (claimed) {
           actions += 1;
           await IncidentEvent.create({ incident_id: item._id, type: "volunteer.reassigned", data: { reason: "responder_gps_stale" } });

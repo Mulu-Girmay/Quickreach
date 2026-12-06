@@ -5,6 +5,8 @@ const { triggerEmergency } = require("../ussd/handler");
 const { Message } = require("../models");
 const { emitIncidentEvent, emitToTeamAndIncident } = require("../sockets/io");
 const { emitPushToEmergencyTeam } = require("../services/pushFanout");
+const { assessIncidentAbuse } = require("../modules/abuse/counters");
+const { isCriticalIncident } = require("../modules/incidents/triage");
 let worker;
 const startIncidentIntakeWorker = () => {
   if (worker) return worker;
@@ -12,6 +14,13 @@ const startIncidentIntakeWorker = () => {
   if (!connection) return null;
   worker = new Worker(QUEUE_NAME, async (job) => {
     const data = job.data;
+    const abusePolicy = data.abuse_policy || await assessIncidentAbuse({
+      phone: data.reporter_phone,
+      deviceId: data.device_id,
+      ip: data.ip,
+      critical: isCriticalIncident({ description: data.description, answers: data.triage_answers }),
+    });
+    data.abuse_policy = abusePolicy;
     const result = await triggerEmergency(data, data.reporter_phone, null, data.source || "web");
     if (result.created !== false) {
       const incidentId = result.incident._id;

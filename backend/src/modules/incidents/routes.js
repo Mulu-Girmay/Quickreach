@@ -3,7 +3,6 @@ const crypto = require("crypto");
 const mongoose = require("mongoose");
 const { Incident, Message, IncidentEvent, Agency, AuditLog, Volunteer } = require("../../models");
 const { triggerEmergency } = require("../../ussd/handler");
-const { sendSMS } = require("../../lib/sms");
 const { authMiddleware } = require("../../lib/auth");
 const { requireRoles } = require("../../middleware/roles");
 const { requireIncidentAccess } = require("../../middleware/incidentAccess");
@@ -12,7 +11,7 @@ const {
 } = require("../../services/hospitalRecommendation");
 const { buildIncidentTimeline } = require("../../services/incidentTimeline");
 const { emitPushToEmergencyTeam } = require("../../services/pushFanout");
-const { emitIncidentEvent, emitToTeamAndIncident, emitToIncident, emitToTeam } = require("../../sockets/io");
+const { emitIncidentEvent, emitToTeamAndIncident, emitToIncident, emitToTeam, emitToVolunteer } = require("../../sockets/io");
 const { normalizeIncidentMessageRole, normalizeRole } = require("../../utils/normalize");
 const { maskPhone } = require("../../utils/mask");
 const { incidentCreationLimiter } = require("../../middleware/ratelimit");
@@ -20,6 +19,11 @@ const { haversineKm } = require("../../utils/geo");
 const { enqueueIncidentIntake } = require("../../queues/incidentIntakeQueue");
 const { cancelEscalations } = require("../../queues/escalationQueue");
 const { sendIncidentSms } = require("../../queues/incidentSmsQueue");
+const { assessIncidentAbuse } = require("../abuse/counters");
+const { sendPhoneVerificationCode } = require("../abuse/phoneVerification");
+const { isCriticalIncident } = require("./triage");
+const { recordFalseAlarmStrike } = require("../abuse/strikes");
+const messages = require("../../config/messages");
 
 const router = express.Router();
 
@@ -28,6 +32,7 @@ const router = express.Router();
  */
 router.post("/public", incidentCreationLimiter, async (req, res) => {
   const requestId = String(req.body?.client_request_id || crypto.randomUUID());
+  let abusePolicy;
   try {
     const {
       type,
@@ -54,23 +59,28 @@ router.post("/public", incidentCreationLimiter, async (req, res) => {
 
     if (mongoose.connection.readyState !== 1) {
       try {
-        const queuedId = await enqueueIncidentIntake({ type, lat: Number(lat), lng: Number(lng), reporter_phone, description, source: source || "web", offline_created, client_created_at, location_source, location_accuracy, triage_answers, client_request_id: requestId });
+        const queuedId = await enqueueIncidentIntake({ type, lat: Number(lat), lng: Number(lng), reporter_phone, description, source: source || "web", offline_created, client_created_at, location_source, location_accuracy, triage_answers, device_id: req.headers["x-device-id"] || req.body.device_id, ip: req.ip, client_request_id: requestId });
         return res.status(202).json({ queued: true, client_request_id: queuedId, message: "Your request is safely queued and will be processed when the service reconnects." });
       } catch {
         return res.status(503).json({ error: "Incident service is temporarily unavailable. Please retry shortly.", retryable: true });
       }
     }
 
-    const unresolvedCount = await Incident.countDocuments({
-      reporter_phone,
-      status: { $in: ["Pending", "Dispatched"] },
-      is_canary: { $ne: true },
-    });
-    if (unresolvedCount >= 3) {
-      return res.status(429).json({
-        error: "You already have 3 active SOS incidents. Please wait for one to be resolved before sending another.",
-      });
+    const prior = await Incident.findOne({ $or: [{ client_request_id: requestId }, { duplicate_request_ids: requestId }] });
+    if (prior) {
+      const priorResult = await triggerEmergency({ client_request_id: requestId }, reporter_phone, null, source || "web");
+      const isMergedReport = (prior.duplicate_request_ids || []).includes(requestId);
+      const payload = { ...priorResult, client_request_id: requestId };
+      if (isMergedReport) payload.incident = { ...payload.incident.toObject(), reporter_phone: maskPhone(payload.incident.reporter_phone) };
+      return res.json(payload);
     }
+
+    abusePolicy = await assessIncidentAbuse({
+      phone: reporter_phone,
+      deviceId: req.headers["x-device-id"] || req.body.device_id,
+      ip: req.ip,
+      critical: isCriticalIncident({ description, answers: triage_answers }),
+    });
 
     const result = await triggerEmergency(
       {
@@ -84,6 +94,8 @@ router.post("/public", incidentCreationLimiter, async (req, res) => {
         location_source,
         location_accuracy,
         triage_answers,
+        abuse_policy: abusePolicy,
+        device_id: req.headers["x-device-id"] || req.body.device_id,
       },
       reporter_phone,
       null,
@@ -105,6 +117,19 @@ router.post("/public", incidentCreationLimiter, async (req, res) => {
         `message-${incidentId}`,
         initialMessage,
       );
+    }
+
+    if (incidentId && (abusePolicy?.flags.length || abusePolicy?.criticalBypass)) {
+      await AuditLog.create({
+        actor_id: null,
+        action: abusePolicy.criticalBypass ? "abuse.critical_bypass" : "abuse.alert_flagged",
+        target_type: "Incident",
+        target_id: String(incidentId),
+        after: { flags: abusePolicy.flags, counts: abusePolicy.counts, critical_bypass: abusePolicy.criticalBypass },
+      });
+    }
+    if (incidentId && abusePolicy?.phoneVerificationRequired) {
+      await sendPhoneVerificationCode(reporter_phone, requestId);
     }
 
     // Team-scoped, split by privilege: dispatchers/admins get the full
@@ -132,6 +157,14 @@ router.post("/public", incidentCreationLimiter, async (req, res) => {
       },
     );
     const response = { ...result, client_request_id: requestId };
+    if (abusePolicy?.flags.length) {
+      response.abuse = { flags: abusePolicy.flags, form_limited: abusePolicy.formLimited, requires_verification: abusePolicy.requiresVerification };
+      const numberType = type === "Fire" ? "fire" : type === "Police" || type === "Crime or threat" ? "police" : "health";
+      response.message = messages.renderMessage(abusePolicy.formLimited ? "abuse.form_limited" : abusePolicy.phoneVerificationRequired ? "abuse.phone_verification_required" : "abuse.flagged", {
+        minutes: abusePolicy.formLimitMinutes,
+        officialNumber: abusePolicy.officialNumbers?.[numberType] || abusePolicy.officialNumbers?.general || "listed in your local emergency guidance",
+      });
+    }
     if (result.duplicate && response.incident) {
       response.incident = { ...response.incident.toObject(), reporter_phone: maskPhone(response.incident.reporter_phone) };
     }
@@ -140,7 +173,7 @@ router.post("/public", incidentCreationLimiter, async (req, res) => {
     const mongoUnavailable = mongoose.connection.readyState !== 1 || ["MongoServerSelectionError", "MongooseServerSelectionError"].includes(err.name) || ["ECONNRESET", "ETIMEDOUT"].includes(err.code);
     if (mongoUnavailable && req.body?.reporter_phone) {
       try {
-        const queuedId = await enqueueIncidentIntake({ ...req.body, client_request_id: requestId });
+        const queuedId = await enqueueIncidentIntake({ ...req.body, device_id: req.headers["x-device-id"] || req.body.device_id, ip: req.ip, abuse_policy: abusePolicy, client_request_id: requestId });
         return res.status(202).json({ queued: true, client_request_id: queuedId, message: "Your request is safely queued and will be processed when the service reconnects." });
       } catch {
         return res.status(503).json({ error: "Incident service is temporarily unavailable. Please retry shortly.", retryable: true });
@@ -173,7 +206,7 @@ router.get(
           is_canary: { $ne: true },
           $or: [
             { assigned_volunteer_id: req.user._id },
-            { status: "Pending", type: { $in: matchingTypes }, agency_id: { $ne: null } },
+            { status: { $in: ["Pending", "Acknowledged"] }, type: { $in: matchingTypes }, agency_id: { $ne: null }, requires_verification: { $ne: true }, responder_declined_ids: { $ne: req.user._id } },
           ],
         };
       }
@@ -259,6 +292,7 @@ router.post("/:id/cancel", requireIncidentAccess, async (req, res) => {
   const role = normalizeRole(req.user?.role);
   const isDispatcher = role === "dispatcher";
   const isReporter = Boolean(req.headers["x-incident-token"]) || role === "citizen";
+  if (!isDispatcher && req.duplicateReporterToken) return res.status(403).json({ error: "Only the original reporter can cancel a merged incident" });
   if (isDispatcher && String(incident.agency_id || "") !== String(req.user.agency_id || "")) return res.status(403).json({ error: "This dispatcher can only manage their agency's incidents" });
   if (!isDispatcher && !isReporter) return res.status(403).json({ error: "Only the reporter or agency dispatcher can cancel this incident" });
   if (["Resolved", "Cancelled", "False alarm"].includes(incident.status)) return res.status(409).json({ error: "This incident is already closed" });
@@ -279,8 +313,13 @@ router.post("/:id/cancel", requireIncidentAccess, async (req, res) => {
   incident.updated_at = now;
   await incident.save();
   await IncidentEvent.create({ incident_id: incident._id, type: isDispatcher ? "incident.false_alarm_confirmed" : incident.citizen_cancel_requested_at ? "incident.false_alarm_requested" : "incident.cancelled", actor_id: req.user?._id || null, actor_role: isDispatcher ? "dispatcher" : "citizen", data: { reason, within_cancel_window: now <= new Date(incident.cancel_window_ends_at || new Date(incident.created_at).getTime() + 5000), note: isDispatcher ? String(req.body.note).trim() : null } });
+  if (isDispatcher) {
+    await recordFalseAlarmStrike({ reporterPhone: incident.reporter_phone, incident, dispatcher: req.user, reason: incident.cancel_reason });
+    await AuditLog.create({ actor_id: req.user._id, action: "incident.false_alarm_confirmed", target_type: "Incident", target_id: String(incident._id), after: { reason: incident.cancel_reason } });
+  }
   if (["Cancelled", "False alarm"].includes(incident.status)) await cancelEscalations(incident._id);
   emitIncidentEvent(incident.citizen_cancel_requested_at ? "incident-false-alarm-requested" : "incident-updated", incident, { incidentId: incident._id });
+  if (incident.assigned_volunteer_id) emitToVolunteer(incident.assigned_volunteer_id, incident.citizen_cancel_requested_at ? "incident-false-alarm-requested" : "incident-updated", incident);
   return res.json({ incident, review_requested: Boolean(incident.citizen_cancel_requested_at) });
 });
 
@@ -302,7 +341,26 @@ router.patch("/:id/triage", authMiddleware, requireRoles("dispatcher"), async (r
   return res.json({ incident });
 });
 
+router.post("/:id/verify-reporter", authMiddleware, requireRoles("dispatcher"), async (req, res) => {
+  const incident = await Incident.findById(req.params.id);
+  if (!incident) return res.status(404).json({ error: "Incident not found" });
+  if (String(incident.agency_id || "") !== String(req.user.agency_id || "")) return res.status(403).json({ error: "This dispatcher can only manage their agency's incidents" });
+  if (!incident.requires_verification) return res.status(409).json({ error: "This incident does not need callback verification" });
+  const before = { requires_verification: incident.requires_verification, abuse_flags: incident.abuse_flags };
+  incident.requires_verification = false;
+  incident.abuse_flags = incident.abuse_flags.filter((flag) => !["verify_by_callback", "dispatcher_callback_required", "form_rate_limited", "phone_verification_required"].includes(flag));
+  incident.updated_at = new Date();
+  await incident.save();
+  await IncidentEvent.create({ incident_id: incident._id, type: "incident.reporter_verified", actor_id: req.user._id, actor_role: "dispatcher" });
+  await AuditLog.create({ actor_id: req.user._id, action: "abuse.callback_verified", target_type: "Incident", target_id: String(incident._id), before, after: { requires_verification: false, abuse_flags: incident.abuse_flags } });
+  emitIncidentEvent("incident-updated", incident, { incidentId: incident._id });
+  emitIncidentEvent("new-incident", incident, { incidentId: incident._id });
+  await emitPushToEmergencyTeam({ title: "Reporter callback verified", body: `Responders may now accept this ${incident.type} incident.`, url: "/volunteer", tag: `verified-${incident._id}`, data: { incidentId: String(incident._id) } }, { incidentLocation: { lat: incident.lat, lng: incident.lng } });
+  return res.json({ incident });
+});
+
 router.post("/:id/location", requireIncidentAccess, async (req, res) => {
+  if (req.duplicateReporterToken) return res.status(403).json({ error: "Only the original reporter can refine the merged incident location" });
   if (!req.headers["x-incident-token"] && normalizeRole(req.user?.role) !== "citizen") return res.status(403).json({ error: "Only the incident reporter can refine its location" });
   const lat = Number(req.body?.lat); const lng = Number(req.body?.lng); const accuracy = Number(req.body?.location_accuracy);
   if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) return res.status(400).json({ error: "Valid lat and lng are required" });
@@ -317,6 +375,8 @@ router.post("/:id/acknowledge", authMiddleware, requireRoles("dispatcher"), asyn
   if (!incident) return res.status(409).json({ error: "Incident is unavailable or already acknowledged" });
   await cancelEscalations(incident._id);
   await IncidentEvent.create({ incident_id: incident._id, type: "incident.acknowledged", actor_id: req.user._id, actor_role: "dispatcher" });
+  if (incident.reporter_phone) await sendIncidentSms(String(incident._id), "acknowledged", { reporter_phone: incident.reporter_phone, message: messages.renderMessage("sms.incident.acknowledged", { type: incident.type }) });
+  emitIncidentEvent("incident-acknowledged", incident, { incidentId: incident._id });
   emitIncidentEvent("incident-updated", incident, { incidentId: incident._id });
   return res.json({ incident });
 });
@@ -343,6 +403,9 @@ router.patch("/:id/progress", authMiddleware, requireRoles("volunteer"), async (
   if (progress === "done") { incident.status = "Resolved"; incident.outcome = req.body?.outcome || "treated"; incident.outcome_note = req.body?.note || "Responder marked the incident complete."; }
   incident.updated_at = new Date();
   await incident.save();
+  if (progress === "on_scene" && incident.reporter_phone) {
+    await sendIncidentSms(String(incident._id), "arrived", { reporter_phone: incident.reporter_phone, message: messages.renderMessage("sms.incident.arrived", { type: incident.type }) });
+  }
   await IncidentEvent.create({ incident_id: incident._id, type: `volunteer.${progress}`, actor_id: req.user._id, actor_role: "volunteer" });
   emitIncidentEvent("incident-updated", incident, { incidentId: incident._id });
   return res.json({ incident });
@@ -352,6 +415,7 @@ router.post("/:id/volunteer-decline", authMiddleware, requireRoles("volunteer"),
   const incident = await Incident.findOneAndUpdate({ _id: req.params.id, assigned_volunteer_id: req.user._id }, { $set: { assigned_volunteer_id: null, assigned_volunteer_name: null, assigned_at: null, volunteer_accepted_at: null, en_route_at: null, volunteer_progress: null, status: "Pending", updated_at: new Date() }, $addToSet: { responder_declined_ids: req.user._id }, $pull: { volunteer_steps_fired: { $in: [4, 5, 6] } } }, { new: true });
   if (!incident) return res.status(404).json({ error: "Assigned incident not found" });
   await IncidentEvent.create({ incident_id: incident._id, type: "volunteer.declined", actor_id: req.user._id, actor_role: "volunteer", data: { reason: req.body?.reason || null } });
+  emitIncidentEvent("incident-updated", incident, { incidentId: incident._id });
   return res.json({ incident });
 });
 
@@ -437,8 +501,9 @@ router.post(
         return res.status(403).json({ error: "Please verify your email before responding to incidents" });
       }
 
-      const targetIncident = await Incident.findById(id).select("type agency_id");
+      const targetIncident = await Incident.findById(id).select("type agency_id requires_verification");
       if (!targetIncident) return res.status(404).json({ error: "Incident not found" });
+      if (role === "volunteer" && targetIncident.requires_verification) return res.status(409).json({ error: "A dispatcher must confirm the reporter before volunteers can accept this alert" });
       const targetAgency = targetIncident.agency_id
         ? await Agency.findById(targetIncident.agency_id).select("type")
         : null;
@@ -466,7 +531,7 @@ router.post(
       // exactly one of these calls can match the filter and win; the other
       // gets null back and is told it's taken.
       const incident = await Incident.findOneAndUpdate(
-        { _id: id, assigned_volunteer_id: null, status: "Pending" },
+        { _id: id, assigned_volunteer_id: null, status: { $in: ["Pending", "Acknowledged"] }, requires_verification: { $ne: true }, responder_declined_ids: { $ne: volunteer._id } },
         {
           $set: {
             assigned_volunteer_id: volunteer._id,
@@ -487,7 +552,7 @@ router.post(
         if (!existing) {
           return res.status(404).json({ error: "Incident not found" });
         }
-        if (existing.status !== "Pending") {
+        if (!["Pending", "Acknowledged"].includes(existing.status)) {
           return res.status(409).json({
             error: `This incident is already "${existing.status}" and can no longer be accepted.`,
           });
@@ -530,12 +595,9 @@ router.post(
         { incidentLocation: { lat: incident.lat, lng: incident.lng } },
       );
 
-      if (
-        incident.reporter_phone &&
-        !incident.reporter_phone.toUpperCase().startsWith("USSD")
-      ) {
+      if (incident.reporter_phone) {
         try {
-          const smsMessage = `QuickReach: Good news! ${volunteer.name} is on the way to help with your ${incident.type} emergency. Stay calm, help is coming.`;
+          const smsMessage = messages.renderMessage("sms.incident.assigned", { name: volunteer.name, type: incident.type });
           await sendIncidentSms(String(incident._id), "volunteer-accepted", { reporter_phone: incident.reporter_phone, message: smsMessage });
         } catch (smsError) {
           console.error("SMS notification failed:", smsError);
@@ -623,6 +685,13 @@ router.patch(
         actor_role: "dispatcher",
         data: { status },
       });
+      if (status === "False alarm") {
+        await recordFalseAlarmStrike({ reporterPhone: incident.reporter_phone, incident, dispatcher: req.user, reason: req.body.reason });
+        await AuditLog.create({ actor_id: req.user._id, action: "incident.false_alarm_confirmed", target_type: "Incident", target_id: String(incident._id), after: { reason: req.body.reason } });
+      }
+      if (status === "On scene" && incident.reporter_phone) {
+        await sendIncidentSms(String(incident._id), "arrived", { reporter_phone: incident.reporter_phone, message: messages.renderMessage("sms.incident.arrived", { type: incident.type }) });
+      }
 
       const dispatcherUpdate = await Message.create({
         incident_id: id,
@@ -648,15 +717,10 @@ router.patch(
         { incidentLocation: { lat: incident.lat, lng: incident.lng } },
       );
 
-      if (
-        status === "Resolved" &&
-        incident.reporter_phone &&
-        !incident.reporter_phone.toUpperCase().startsWith("USSD")
-      ) {
+      if (status === "Resolved" && incident.reporter_phone) {
         try {
-          const phone = incident.reporter_phone.replace(/[\s\-()]/g, "");
-          const smsMessage = `QuickReach: Your ${incident.type} emergency has been resolved. We hope you are safe. Thank you for using QuickReach.`;
-          await sendSMS(phone, smsMessage);
+          const smsMessage = messages.renderMessage("sms.incident.resolved", { type: incident.type });
+          await sendIncidentSms(String(incident._id), "resolved", { reporter_phone: incident.reporter_phone, message: smsMessage });
         } catch (smsError) {
           console.error("SMS notification failed:", smsError);
         }

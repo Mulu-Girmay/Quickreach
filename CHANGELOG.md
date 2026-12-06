@@ -12,3 +12,6 @@
 - Added the volunteer offer and reassignment ladder, queued SMS retries with dead-letter alerts, early USSD incident creation, and a 5-minute service canary.
 - Added rule-based triage, dispatcher overrides, 200 m / 5-minute duplicate merging, incident cancellation and enforced status progressions.
 - Added reporter-only responder tracking with live location events and a Socket.IO Redis adapter for multi-instance broadcasts.
+- Added Redis-backed phone, device, and weighted IP velocity counters with an in-process Redis-outage fallback; alerts remain accepted and flagged for review.
+- Added one-time phone verification codes, dispatcher-confirmed false-alarm strikes with expiry, escalating verification restrictions, and a super-admin abuse review queue.
+- Added the incident callback verification flow, persisted form-limit audit records, verified-reporter volunteer fanout, and SMS updates for acknowledgement, assignment, arrival, resolution, and escalation.

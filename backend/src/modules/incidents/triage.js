@@ -1,4 +1,14 @@
 const clampScore = (score) => Math.max(1, Math.min(5, score));
+const isCriticalIncident = ({ description, answers = {} } = {}) => {
+  const text = String(description || "").toLowerCase();
+  return ["not breathing", "unconscious", "fire spreading", "trapped", "severe bleeding", "choking"]
+    .some((word) => text.includes(word)) ||
+    ["breathing", "conscious", "fire_spreading", "trapped"].some((key) => {
+      const answer = String(answers[key] ?? "").toLowerCase();
+      return ["no", "false", "not breathing", "unconscious"].includes(answer) && ["breathing", "conscious"].includes(key) ||
+        ["yes", "true"].includes(answer) && ["fire_spreading", "trapped"].includes(key);
+    });
+};
 
 const computeTriageScore = ({ type, description, answers = {}, duplicateCount = 0, reporterHistoryCount = 0 } = {}) => {
   const text = `${type || ""} ${description || ""}`.toLowerCase();
@@ -15,4 +25,4 @@ const computeTriageScore = ({ type, description, answers = {}, duplicateCount = 
   return clampScore(score);
 };
 
-module.exports = { computeTriageScore };
+module.exports = { computeTriageScore, isCriticalIncident };

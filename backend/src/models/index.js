@@ -11,6 +11,8 @@ const IncidentSchema = new mongoose.Schema({
     default: "Pending",
   },
   reporter_phone: { type: String, required: true },
+  reporter_phone_hash: { type: String, default: null, index: true },
+  reporter_phone_hashes: { type: [String], default: [] },
   description: String,
   session_id: String,
   client_request_id: { type: String, index: true, unique: true, sparse: true },
@@ -18,7 +20,9 @@ const IncidentSchema = new mongoose.Schema({
   duplicate_count: { type: Number, default: 0 },
   identity_device_id: { type: String, default: null },
   abuse_flags: { type: [String], default: [] },
+  abuse_counts: { type: mongoose.Schema.Types.Mixed, default: {} },
   requires_verification: { type: Boolean, default: false },
+  abuse_needs_review: { type: Boolean, default: false },
   citizen_cancel_requested_at: { type: Date, default: null },
   cancel_window_ends_at: { type: Date, default: null },
   offline_created: { type: Boolean, default: false },
@@ -81,6 +85,7 @@ const VolunteerSchema = new mongoose.Schema({
     default: "volunteer",
   },
   phone: { type: String },
+  phone_hash: { type: String, default: null, index: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   password: String,
   agency_id: { type: mongoose.Schema.Types.ObjectId, ref: "Agency", default: null, index: true },
@@ -178,6 +183,21 @@ const SettingsSchema = new mongoose.Schema({
   updated_by: { type: mongoose.Schema.Types.ObjectId, ref: "Volunteer", default: null },
 }, { timestamps: true });
 
+const AbuseIdentitySchema = new mongoose.Schema({
+  phone_hash: { type: String, required: true, unique: true, index: true },
+  phone_last4: { type: String, default: null },
+  user_ids: { type: [mongoose.Schema.Types.ObjectId], ref: "Volunteer", default: [] },
+  phone_verified: { type: Boolean, default: false },
+  strikes: { type: [mongoose.Schema.Types.Mixed], default: [] },
+  restriction: { type: mongoose.Schema.Types.Mixed, default: null },
+  verification_required_until: { type: Date, default: null },
+  form_restricted_until: { type: Date, default: null },
+  needs_review: { type: Boolean, default: false, index: true },
+  review_reason: { type: String, default: null },
+  reviewed_at: { type: Date, default: null },
+  reviewed_by: { type: mongoose.Schema.Types.ObjectId, ref: "Volunteer", default: null },
+}, { timestamps: true });
+
 const MessageSchema = new mongoose.Schema({
   incident_id: {
     type: mongoose.Schema.Types.ObjectId,
@@ -197,6 +217,7 @@ const Message = mongoose.model("Message", MessageSchema);
 const IncidentEvent = mongoose.models.IncidentEvent || mongoose.model("IncidentEvent", IncidentEventSchema);
 const AuditLog = mongoose.models.AuditLog || mongoose.model("AuditLog", AuditLogSchema);
 const Settings = mongoose.models.Settings || mongoose.model("Settings", SettingsSchema);
+const AbuseIdentity = mongoose.models.AbuseIdentity || mongoose.model("AbuseIdentity", AbuseIdentitySchema);
 
 module.exports = {
   Incident,
@@ -209,4 +230,5 @@ module.exports = {
   IncidentEvent,
   AuditLog,
   Settings,
+  AbuseIdentity,
 };

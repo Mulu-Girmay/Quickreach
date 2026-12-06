@@ -18,6 +18,22 @@ module.exports = {
   "email.reset.body": "Hello {{name}},\n\nReset your password using this link: {{link}}\n\nThe link expires in 1 hour.",
   "email.dead_letter.subject": "QuickReach email delivery needs attention",
   "email.dead_letter.body": "An email job for {{recipient}} failed after all retry attempts. Job ID: {{jobId}}. Error: {{error}}",
+  "abuse.flagged": "We received your alert. A dispatcher may call to confirm details.",
+  "abuse.form_limited": "Your alert reached dispatch. The web form is limited for {{minutes}} minutes. Use USSD or SMS fallback, or call the official emergency number {{officialNumber}} if you need more help.",
+  "abuse.phone_verification_required": "Your alert reached dispatch. Verify your phone to restore full account access.",
+  "abuse.phone_verification_prompt_sms": "QuickReach: Your account needs phone verification. Request a code from the app to verify.",
+  "abuse.phone_code_sent": "If this phone can receive messages, a verification code has been sent.",
+  "abuse.phone_code_invalid": "The verification code is invalid or expired.",
+  "abuse.phone_code_sms": "QuickReach verification code: {{code}}. It expires in 10 minutes.",
+  "abuse.strike_warning_sms": "QuickReach: A dispatcher confirmed a false alarm for incident {{incidentId}}. This is a warning. Contact support if you think this is incorrect.",
+  "abuse.verification_sms": "QuickReach: Your account needs a callback verification before volunteers are sent to future alerts.",
+  "abuse.phone_verification_sms": "QuickReach: Verify your phone using code {{code}}. It expires in 10 minutes.",
+  "abuse.review_sms": "QuickReach: Your account has been sent for a safety review. Emergency alerts still reach dispatchers.",
+  "sms.incident.acknowledged": "QuickReach: Dispatch has acknowledged your {{type}} emergency. Help is being coordinated.",
+  "sms.incident.assigned": "QuickReach: {{name}} is responding to your {{type}} emergency. Stay safe; help is coming.",
+  "sms.incident.arrived": "QuickReach: Your responder has arrived for the {{type}} emergency.",
+  "sms.incident.resolved": "QuickReach: Your {{type}} emergency has been resolved. We hope you are safe. Thank you for using QuickReach.",
+  "sms.incident.escalated": "QuickReach: Your {{type}} emergency is being escalated. Help is being contacted.",
 };
 
 module.exports.renderMessage = (key, values = {}) => {

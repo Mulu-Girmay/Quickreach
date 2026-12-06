@@ -47,10 +47,11 @@ const emitPushToEmergencyTeam = async (
   }).lean();
 
   const incidentId = payload?.data?.incidentId;
-  const incident = incidentId ? await Incident.findById(incidentId).select("type agency_id").lean() : null;
+  const incident = incidentId ? await Incident.findById(incidentId).select("type agency_id volunteer_radius_km requires_verification responder_declined_ids").lean() : null;
   const incidentType = String(incident?.type || "").toLowerCase();
   const isPoliceIncident = ["police", "crime", "threat", "crime or threat"].includes(incidentType);
   const requiredSkill = ["fire", "fire & rescue"].includes(incidentType) ? "fire_safety" : "health";
+  const declined = new Set((incident?.responder_declined_ids || []).map(String));
 
   const hasIncidentLocation =
     incidentLocation &&
@@ -69,6 +70,8 @@ const emitPushToEmergencyTeam = async (
     if (isPoliceIncident || !recipient.email_verified ||
         recipient.approval_status !== "approved" || !recipient.is_online ||
         !recipient.approved_skills?.includes(requiredSkill)) return false;
+    if (declined.has(String(recipient._id))) return false;
+    if (incident?.requires_verification) return false;
 
     if (!hasIncidentLocation) return true; // no incident location given: don't filter
 
@@ -86,7 +89,7 @@ const emitPushToEmergencyTeam = async (
       volLat,
       volLng,
     );
-    return distanceKm <= radiusKm;
+    return distanceKm <= Number(incident?.volunteer_radius_km || radiusKm);
   });
 
   const jobs = [];

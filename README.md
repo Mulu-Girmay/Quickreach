@@ -109,6 +109,7 @@ The web dispatcher/volunteer clients authenticate their Socket.io connection wit
 | Analytics dashboard (incident trends, response times, hospital load) | ✅ |
 | Automated incident priority/triage scoring and dispatcher override | ✅ |
 | "Top reporters" leaderboard | Removed to protect people reporting repeated emergencies |
+| Abuse safeguards: velocity flags, dispatcher callback, phone verification, time-limited strikes, and super-admin review | ✅ |
 
 ### For Volunteers 🚑
 
@@ -299,7 +300,9 @@ Socket.io connections authenticate via `socket.handshake.auth.token` (the same J
 
 ## 🧪 Testing
 
-The backend uses Jest, Supertest, and mongodb-memory-server for incident lifecycle, role-scope, and USSD tests. Run it with `npm test --prefix backend` (local MongoMemoryServer needs permission to bind a loopback port).
+The backend uses Jest, Supertest, and mongodb-memory-server for incident lifecycle, role-scope, USSD, triage, duplicate merge, responder tracking, escalation, abuse counters, verification, and strike tests. Run it with `npm test --prefix backend` (local MongoMemoryServer needs permission to bind a loopback port).
+
+Incident velocity counters use Redis when available and a TTL-based process-local fallback during Redis outages. Phone and device identities are stored as keyed hashes; `ABUSE_HASH_SECRET` should be set to a random secret distinct from `JWT_SECRET` in deployed environments. Reports are not dropped: high-volume web reports are accepted and flagged, while the response tells clients when the form is limited and points to the configured official number and SMS/USSD fallback. Only a dispatcher-confirmed false alarm adds a strike; one warning is sent, two or three recent strikes require verification for a limited period, and five in 90 days enter the super-admin review queue.
 
 ---
 
@@ -310,6 +313,7 @@ The backend uses Jest, Supertest, and mongodb-memory-server for incident lifecyc
 - Estimated responder ETA is a straight-line approximation, not a routing-provider ETA.
 - No chat encryption beyond standard transport-layer HTTPS/WSS.
 - Duplicate merge and cancellation flows are implemented server-side; their citizen and dispatcher UI flows still need review.
+- The backend returns abuse flags and restriction details, but the citizen frontend still needs to present the 30-minute form limit, phone-code flow, and dispatcher callback status clearly.
 - Hospital capacity data has no freshness indicator; a dispatcher has no way to tell if `available_beds` is current or stale.
 
 ---

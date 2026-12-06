@@ -32,7 +32,7 @@ const loginLimiter = rateLimit({
 
 const incidentCreationLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
-  max: withTestCeiling(8),
+  max: withTestCeiling(10000),
   standardHeaders: true,
   legacyHeaders: false,
   handler: jsonRateLimitHandler,
@@ -44,6 +44,15 @@ const generalApiLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   handler: jsonRateLimitHandler,
+  skip: (req) => req.method === "POST" && req.path === "/incidents/public",
+});
+
+const phoneVerificationLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: withTestCeiling(3),
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: jsonRateLimitHandler,
 });
 
 module.exports = {
@@ -51,4 +60,5 @@ module.exports = {
   loginLimiter,
   incidentCreationLimiter,
   generalApiLimiter,
+  phoneVerificationLimiter,
 };

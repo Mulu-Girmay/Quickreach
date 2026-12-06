@@ -9,7 +9,9 @@ const {
   authMiddleware,
 } = require("../../lib/auth");
 const { requireRoles } = require("../../middleware/roles");
-const { registerLimiter, loginLimiter } = require("../../middleware/ratelimit");
+const { registerLimiter, loginLimiter, phoneVerificationLimiter } = require("../../middleware/ratelimit");
+const { verifyPhoneCode, sendPhoneVerificationCode } = require("../abuse/phoneVerification");
+const { hashIdentity, normalizePhone } = require("../abuse/counters");
 const {
   normalizeEmail,
   sendVerificationEmail,
@@ -34,7 +36,7 @@ const safeUser = (user) => {
 
 router.post("/register", registerLimiter, async (req, res) => {
   try {
-    const { name, password, skills, credentials } = req.body;
+    const { name, password, skills, credentials, phone } = req.body;
     const email = normalizeEmail(req.body?.email);
     const role = req.body?.account_type === "citizen" ? "citizen" : "volunteer";
 
@@ -50,6 +52,8 @@ router.post("/register", registerLimiter, async (req, res) => {
     const user = await User.create({
       name: name || email.split("@")[0],
       email,
+      phone: typeof phone === "string" ? phone.trim() : undefined,
+      phone_hash: typeof phone === "string" && phone.trim() ? hashIdentity(normalizePhone(phone)) : null,
       password: await bcrypt.hash(password, 10),
       role,
       skills: role === "volunteer" ? (skills?.length ? skills : ["health"]) : [],
@@ -71,6 +75,32 @@ router.post("/register", registerLimiter, async (req, res) => {
     if (err.code === 11000) return res.status(409).json({ error: "Email is already registered" });
     console.error("Register error:", err);
     return res.status(503).json({ error: "Registration could not be completed" });
+  }
+});
+
+router.post("/send-phone-verification", phoneVerificationLimiter, async (req, res) => {
+  const phone = String(req.body?.phone || "").trim();
+  if (phone.replace(/\D/g, "").length < 7) return res.status(400).json({ error: "A valid phone number is required" });
+  try {
+    await sendPhoneVerificationCode(phone);
+    return res.json({ message: messages.renderMessage("abuse.phone_code_sent") });
+  } catch (error) {
+    console.error("Phone verification SMS could not be sent:", error.message);
+    return res.status(503).json({ message: messages.renderMessage("abuse.phone_code_sent") });
+  }
+});
+
+router.post("/verify-phone", phoneVerificationLimiter, async (req, res) => {
+  const phone = String(req.body?.phone || "").trim();
+  const code = String(req.body?.code || "").trim();
+  if (phone.replace(/\D/g, "").length < 7 || !/^\d{6}$/.test(code)) return res.status(400).json({ error: messages.renderMessage("abuse.phone_code_invalid") });
+  try {
+    const verified = await verifyPhoneCode(phone, code);
+    if (!verified) return res.status(400).json({ error: messages.renderMessage("abuse.phone_code_invalid") });
+    return res.json({ verified: true, message: "Phone number verified." });
+  } catch (error) {
+    console.error("Phone verification failed:", error.message);
+    return res.status(503).json({ error: "Phone verification is temporarily unavailable" });
   }
 });
 

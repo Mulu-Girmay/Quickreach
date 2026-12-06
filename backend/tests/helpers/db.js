@@ -14,6 +14,7 @@ const clearDatabase = async () => {
       collection.deleteMany({}),
     ),
   );
+  require("../../src/modules/abuse/counters").clearAbuseCounterFallback();
 };
 
 const closeDatabase = async () => {

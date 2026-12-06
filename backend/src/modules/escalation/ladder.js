@@ -3,6 +3,7 @@ const { emitPushToEmergencyTeam } = require("../../services/pushFanout");
 const { emitIncidentEvent } = require("../../sockets/io");
 const { routeToAgency } = require("../agencies/coverage");
 const { sendIncidentSms } = require("../../queues/incidentSmsQueue");
+const messages = require("../../config/messages");
 
 const BASE_DELAYS_MS = [30, 60, 120, 180].map((seconds) => seconds * 1000);
 const getEscalationDelays = (score) => BASE_DELAYS_MS.map((delay) =>
@@ -38,10 +39,11 @@ const fireEscalationStep = async (incidentId, step) => {
   } else {
     incident.volunteer_radius_km = 15;
     await incident.save();
-    await sendIncidentSms(String(incident._id), "escalation", { reporter_phone: incident.reporter_phone, incidentId: String(incident._id), message: `QuickReach: Your ${incident.type} emergency is being escalated. Help is being contacted.` });
+    await sendIncidentSms(String(incident._id), "escalation", { reporter_phone: incident.reporter_phone, incidentId: String(incident._id), message: messages.renderMessage("sms.incident.escalated", { type: incident.type }) });
     await emitPushToEmergencyTeam({ ...payload, title: "Emergency escalation alert" }, { incidentLocation: { lat: incident.lat, lng: incident.lng } });
   }
   await IncidentEvent.create({ incident_id: incident._id, type: "incident.escalated", data: { step: Number(step), agency_id: incident.agency_id, volunteer_radius_km: incident.volunteer_radius_km } });
+  emitIncidentEvent("incident-escalated", incident, { incidentId: incident._id });
   emitIncidentEvent("incident-updated", incident, { incidentId: incident._id });
   return true;
 };
