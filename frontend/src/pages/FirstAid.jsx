@@ -39,7 +39,6 @@ export const FirstAidPage = () => {
   }, []);
 
   const officialPhone = numbers.health || numbers.general;
-  const officialLinks = Object.entries(numbers).filter(([, phone]) => phone).map(([label, phone]) => ({ label, phone }));
 
   return <CitizenPageShell title="First-aid guide">
     <div className="mx-auto max-w-6xl px-4 py-5 pb-24 sm:px-6 lg:py-8">

@@ -137,9 +137,6 @@ export function useSocket({
       if (!socket.connected) socket.connect();
     };
 
-    socket.auth = (callback) => {
-      callback({ token: localStorage.getItem("quickreach_auth_token") || null });
-    };
     socket.on("connect", handleConnect);
     socket.on("disconnect", handleDisconnect);
     socket.on("connect_error", handleDisconnect);

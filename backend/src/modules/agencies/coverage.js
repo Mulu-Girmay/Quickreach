@@ -85,7 +85,21 @@ const routeToAgency = async (type, lat, lng, { exclude = [] } = {}) => {
       bestDistance = distance;
     }
   }
-  return best;
+  if (best) return best;
+
+  let fallback = covering[0] || null;
+  let fallbackDistance = Infinity;
+  for (const agency of covering) {
+    const center = agency.coverage?.center;
+    const distance = center && Number.isFinite(Number(center.lat)) && Number.isFinite(Number(center.lng))
+      ? haversineKm(lat, lng, Number(center.lat), Number(center.lng))
+      : Infinity;
+    if (distance < fallbackDistance) {
+      fallback = agency;
+      fallbackDistance = distance;
+    }
+  }
+  return fallback;
 };
 
 module.exports = { agencyTypeForIncident, agencyCoversPoint, routeToAgency, getSettings };

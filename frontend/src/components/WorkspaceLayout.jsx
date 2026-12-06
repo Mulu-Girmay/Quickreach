@@ -37,7 +37,7 @@ export function WorkspaceLayout({ children }) {
   return (
     <div data-theme={darkMode ? "dark" : undefined} className="flex min-h-screen bg-page font-sans text-foreground">
       <AppSidebar roleLabel={roleLabel} items={items} tone="light" mobile="top" />
-      <div className="flex min-w-0 flex-1 flex-col pl-1">
+      <div className="flex min-w-0 flex-1 flex-col md:ml-4">
         <header className="flex min-h-16 items-center justify-between gap-3 border-b border-border bg-page px-4 sm:px-6">
           <div><h1 className="text-lg font-bold">{roleLabel}</h1>{user?.agency_name && !volunteer && !superAdmin && <p className="text-sm text-muted">{user.agency_name}</p>}</div>
           <div className="flex items-center gap-3">

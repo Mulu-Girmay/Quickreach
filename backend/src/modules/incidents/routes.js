@@ -640,7 +640,7 @@ router.post(
 const VALID_STATUS_TRANSITIONS = {
   Pending: ["Acknowledged", "Dispatched", "Cancelled", "False alarm"],
   Acknowledged: ["Dispatched", "Cancelled", "False alarm"],
-  Dispatched: ["En route", "Cancelled", "False alarm"],
+  Dispatched: ["En route", "Resolved", "Cancelled", "False alarm"],
   "En route": ["On scene", "Resolved", "Cancelled", "False alarm"],
   "On scene": ["Resolved", "False alarm"],
   Resolved: [],

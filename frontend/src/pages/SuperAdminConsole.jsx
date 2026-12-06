@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Activity, AlertTriangle, Building2, ChartNoAxesCombined, Download, FileClock, LayoutDashboard, Pencil, Plus, Settings, Shield, Trash2, UserRoundCog, Users } from "lucide-react";
+import { Activity, AlertTriangle, Ban, Building2, ChartNoAxesCombined, CheckCircle2, Download, FileClock, LayoutDashboard, Mail, Pencil, Plus, Settings, Shield, Trash2, UserCheck, UserRoundCog, Users, UserX } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { apiFetch } from "../lib/api";
 import { cn } from "../lib/utils";
@@ -89,6 +89,8 @@ function AgenciesPage({ surface }) {
   const [editingAgency, setEditingAgency] = useState(null);
   const [deletingAgency, setDeletingAgency] = useState(null);
   const [deleteAgencyBusy, setDeleteAgencyBusy] = useState(false);
+  const [statusModalAgency, setStatusModalAgency] = useState(null);
+  const [statusAgencyBusy, setStatusAgencyBusy] = useState(false);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     try {
@@ -123,11 +125,17 @@ function AgenciesPage({ surface }) {
     } catch (deleteError) { setError(deleteError.message || "Could not delete agency."); }
     finally { setDeleteAgencyBusy(false); }
   };
-  const changeStatus = async (reason = "", requestedStatus) => {
-    if (!selected) return;
-    const next = requestedStatus || (selected.status === "suspended" ? "active" : "suspended");
-    try { const payload = await apiFetch(`/api/agencies/${selected._id}`, { method: "PATCH", body: { status: next, ...(next === "suspended" ? { reason } : {}) } }); setSelected(payload.agency); await load(); }
-    catch (saveError) { setError(saveError.message || "Could not update agency."); }
+  const changeStatus = async (reason = "", requestedStatus, targetAgency = selected) => {
+    if (!targetAgency) return;
+    const next = requestedStatus || (targetAgency.status === "suspended" ? "active" : "suspended");
+    setStatusAgencyBusy(true);
+    try {
+      const payload = await apiFetch(`/api/agencies/${targetAgency._id}`, { method: "PATCH", body: { status: next, ...(next === "suspended" ? { reason } : {}) } });
+      setSelected(payload.agency);
+      setStatusModalAgency(null);
+      await load();
+    } catch (saveError) { setError(saveError.message || "Could not update agency."); }
+    finally { setStatusAgencyBusy(false); }
   };
   return <>
     <div className="mb-3 flex items-center justify-between gap-3"><PageTitle title="Agencies" /><AppButton type="button" onClick={() => { setEditingAgency(null); setShowRegister(true); }} className="min-h-9 rounded-lg px-3 text-xs"><Plus size={14} />Register agency</AppButton></div>
@@ -138,12 +146,28 @@ function AgenciesPage({ surface }) {
         <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-left text-xs"><thead className="text-[10px] opacity-70"><tr>{["Name", "Type", "Coverage", "Facilities", "Status"].map((name) => <th key={name} className="px-2 py-2 font-medium">{name}</th>)}</tr></thead><tbody>{filtered.map((agency) => <tr key={agency._id} onClick={() => { setSelected(agency); setShowRegister(false); }} className={cn("cursor-pointer border-t border-current/10 hover:bg-blue-900/10", selected?._id === agency._id && "bg-[var(--color-icon-accent-bg)]")}><td className="px-2 py-3 font-semibold">{agency.name}</td><td className="px-2 py-3 capitalize opacity-70">{agency.type}</td><td className="px-2 py-3 opacity-70">{agency.coverage?.sub_cities?.length || 0} sub-cities</td><td className="px-2 py-3">{facilityCounts[agency._id] ?? "—"}</td><td className="px-2 py-3"><StatusBadge status={agency.status} /></td></tr>)}</tbody></table>{!filtered.length && <Empty text="No agencies match these filters." />}</div>
       </Panel>
       <Panel surface={surface}>
-        {selected ? <AgencyDetails agency={selected} facilityCount={facilityCounts[selected._id] || 0} onStatusChange={changeStatus} onEdit={() => { setEditingAgency(selected); setShowRegister(true); }} onDelete={() => setDeletingAgency(selected)} /> : <Empty text="Select an agency to see details." />}
+        {selected ? <AgencyDetails agency={selected} facilityCount={facilityCounts[selected._id] || 0} onStatusChange={changeStatus} onRequestStatusModal={(requestedStatus) => setStatusModalAgency({ agency: selected, nextStatus: requestedStatus })} onEdit={() => { setEditingAgency(selected); setShowRegister(true); }} onDelete={() => setDeletingAgency(selected)} /> : <Empty text="Select an agency to see details." />}
       </Panel>
     </div>
     <AppModal open={showRegister} title={editingAgency ? "Edit agency" : "Register agency"} onClose={() => { setShowRegister(false); setEditingAgency(null); }}>
       <AgencyRegister initial={editingAgency} onSave={saveAgency} />
     </AppModal>
+    <ActionConfirmModal
+      key={statusModalAgency ? `${statusModalAgency.agency._id}-${statusModalAgency.nextStatus}` : "agency-status"}
+      open={Boolean(statusModalAgency)}
+      title={statusModalAgency?.nextStatus === "suspended" ? "Suspend agency?" : "Activate agency?"}
+      target={statusModalAgency?.agency?.name}
+      detail={statusModalAgency?.nextStatus === "suspended" ? "Suspended agencies will not receive new incident routing until reactivated." : "This will restore the agency to active status."}
+      requireReason={statusModalAgency?.nextStatus === "suspended"}
+      reasonLabel="Suspension reason"
+      reasonPlaceholder="Explain why this agency is being suspended"
+      confirmLabel={statusModalAgency?.nextStatus === "suspended" ? "Suspend" : "Activate"}
+      confirmVariant={statusModalAgency?.nextStatus === "suspended" ? "danger" : "primary"}
+      busy={statusAgencyBusy}
+      error={error}
+      onClose={() => setStatusModalAgency(null)}
+      onConfirm={(reason) => changeStatus(reason, statusModalAgency?.nextStatus, statusModalAgency?.agency)}
+    />
     <DeleteConfirmModal key={deletingAgency?._id || "agency-delete"} open={Boolean(deletingAgency)} title="Delete agency?" target={deletingAgency?.name} busy={deleteAgencyBusy} error={error} onClose={() => setDeletingAgency(null)} onConfirm={deleteAgency} detail="Deletion is available only when there are no linked facilities, incidents, or staff." />
   </>;
 }
@@ -155,11 +179,10 @@ function AgencyRegister({ initial, onSave }) {
   return <form onSubmit={async (event) => { event.preventDefault(); setBusy(true); await onSave(form); setBusy(false); }} className="space-y-3"><Field label="Agency name"><AppInput required value={form.name} onChange={(event) => update("name", event.target.value)} className={cn(inputClass(), "min-h-10")} placeholder="Agency name" /></Field><Field label="Agency type"><AppSelect value={form.type} onChange={(event) => update("type", event.target.value)} className={cn(inputClass(), "min-h-10")}><option value="health">Medical emergency response</option><option value="fire">Fire & rescue</option><option value="police">Police</option><option value="other">Other</option></AppSelect></Field><Field label="Dispatch phone"><AppInput value={form.contact_phone} onChange={(event) => update("contact_phone", event.target.value)} className={cn(inputClass(), "min-h-10")} /></Field><Field label="Contact email"><AppInput type="email" value={form.contact_email} onChange={(event) => update("contact_email", event.target.value)} className={cn(inputClass(), "min-h-10")} /></Field><Field label="Coverage sub-cities"><AppInput value={form.coverage.sub_cities.join(", ")} onChange={(event) => setForm((current) => ({ ...current, coverage: { ...current.coverage, sub_cities: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) } }))} className={cn(inputClass(), "min-h-10")} placeholder="Bole, Kirkos, Yeka" /></Field><button disabled={busy} className="min-h-10 w-full rounded-lg bg-blue-700 px-3 text-xs font-bold text-white disabled:opacity-50">{busy ? "Saving…" : initial ? "Save changes" : "Register agency"}</button></form>;
 }
 
-function AgencyDetails({ agency, facilityCount, onStatusChange, onEdit, onDelete }) {
+function AgencyDetails({ agency, facilityCount, onStatusChange, onRequestStatusModal, onEdit, onDelete }) {
   const [tab, setTab] = useState("Details");
-  const [reason, setReason] = useState("");
-  return <div><div className="mb-3 flex items-start justify-between gap-2"><div><h2 className="text-base font-bold">{agency.name}</h2><StatusBadge status={agency.status} /></div><div className="flex gap-1"><button type="button" onClick={onEdit} aria-label="Edit agency" className="grid h-9 w-9 place-items-center rounded-lg border border-current/15"><Pencil size={14} /></button><button type="button" onClick={onDelete} aria-label="Delete agency" className="grid h-9 w-9 place-items-center rounded-lg border border-red-500/40 text-red-500"><Trash2 size={14} /></button><button type="button" onClick={() => { if (agency.status === "suspended") onStatusChange("", "active"); else if (reason.trim()) onStatusChange(reason, "suspended"); else setReason(" "); }} className={cn("min-h-9 rounded-lg px-3 text-[10px] font-bold text-white", agency.status === "suspended" ? "bg-green-700" : "bg-red-700")}>{agency.status === "suspended" ? "Activate" : "Suspend"}</button></div></div>
-    {agency.status !== "suspended" && reason === " " && <div className="mb-2"><textarea autoFocus value={reason.trim() ? reason : ""} onChange={(event) => setReason(event.target.value)} placeholder="Reason required to suspend" className={inputClass()} /><button type="button" onClick={() => reason.trim() && onStatusChange(reason, "suspended")} className="mt-1 min-h-8 w-full rounded bg-red-700 text-xs text-white">Confirm suspension</button></div>}
+  const isSuspended = agency.status === "suspended";
+  return <div><div className="mb-3 flex items-start justify-between gap-2"><div><h2 className="text-base font-bold">{agency.name}</h2><StatusBadge status={agency.status} /></div><div className="flex gap-1"><IconButton label="Edit agency" title="Edit" onClick={onEdit} className="h-9 w-9 min-h-9 rounded-lg border border-current/15"><Pencil size={14} /></IconButton><IconButton label={isSuspended ? "Activate agency" : "Suspend agency"} title={isSuspended ? "Activate" : "Suspend"} onClick={() => onRequestStatusModal(isSuspended ? "active" : "suspended")} className={cn("h-9 w-9 min-h-9 rounded-lg border border-current/15", isSuspended ? "text-green-600 hover:bg-green-500/10" : "text-red-500 hover:bg-red-500/10")}>{isSuspended ? <CheckCircle2 size={14} /> : <Ban size={14} />}</IconButton><IconButton label="Delete agency" title="Delete" onClick={onDelete} className="h-9 w-9 min-h-9 rounded-lg border border-current/15 text-red-500 hover:bg-red-500/10"><Trash2 size={14} /></IconButton></div></div>
     <div className="mb-3 grid grid-cols-4 border-b border-current/10 text-center">{["Details", "Coverage", "Verify", "Facilities"].map((item) => <button key={item} onClick={() => setTab(item)} className={cn("border-b-2 py-2 text-[9px]", tab === item ? "border-blue-600 text-blue-500" : "border-transparent opacity-70")}>{item}</button>)}</div>
     {tab === "Details" && <div className="space-y-3 text-xs"><Detail label="Agency type" value={agency.type} /><Detail label="Dispatch phone" value={agency.contact_phone || "Not provided"} /><Detail label="Contact email" value={agency.contact_email || "Not provided"} /><Detail label="Call taker" value={agency.is_call_taker ? "Yes" : "No"} /></div>}
     {tab === "Coverage" && <div><p className="mb-2 text-[10px] opacity-70">Coverage sub-cities</p><div className="flex flex-wrap gap-1">{(agency.coverage?.sub_cities || []).length ? agency.coverage.sub_cities.map((city) => <span key={city} className="rounded-full border border-current/15 px-2 py-1 text-[10px]">{city}</span>) : <span className="text-xs opacity-60">No coverage areas listed.</span>}</div></div>}
@@ -179,6 +202,8 @@ function StaffPage({ surface }) {
   const [editReason, setEditReason] = useState("");
   const [deletingDispatcher, setDeletingDispatcher] = useState(null);
   const [deleteDispatcherBusy, setDeleteDispatcherBusy] = useState(false);
+  const [statusModalDispatcher, setStatusModalDispatcher] = useState(null);
+  const [statusDispatcherBusy, setStatusDispatcherBusy] = useState(false);
   const load = useCallback(async () => {
     try { const [people, organizations] = await Promise.all([apiFetch("/api/auth/dispatchers"), apiFetch("/api/agencies")]); setDispatchers(people.dispatchers || []); setAgencies(organizations.agencies || []); setForm((current) => ({ ...current, agency_id: current.agency_id || organizations.agencies?.[0]?._id || "" })); }
     catch (loadError) { setError(loadError.message || "Could not load staff accounts."); }
@@ -193,9 +218,8 @@ function StaffPage({ surface }) {
         await apiFetch(`/api/admin/dispatchers/${dispatcher._id}/resend-invite`, { method: "POST" });
         setNotice(`Invitation resent to ${dispatcher.email}.`);
       } else if (["activate", "deactivate"].includes(actionName)) {
-        const reason = window.prompt("Enter an audit reason for this account change:");
-        if (!reason?.trim()) return;
-        await apiFetch(`/api/admin/dispatchers/${dispatcher._id}/status`, { method: "PATCH", body: { active: dispatcher.status === "suspended", reason } });
+        setStatusModalDispatcher({ dispatcher, nextActive: actionName === "activate" });
+        return;
       } else if (actionName === "edit") {
         setEditingDispatcher({ _id: dispatcher._id, name: dispatcher.name || "", agency_id: String(dispatcher.agency_id || "") });
         setEditReason("");
@@ -218,6 +242,24 @@ function StaffPage({ surface }) {
     } catch (saveError) { setError(saveError.message || "Could not update staff account."); }
     finally { setBusy(false); }
   };
+  const updateDispatcherStatus = async (reason) => {
+    if (!statusModalDispatcher) return;
+    setStatusDispatcherBusy(true); setError("");
+    try {
+      await apiFetch(`/api/admin/dispatchers/${statusModalDispatcher.dispatcher._id}/status`, {
+        method: "PATCH",
+        body: { active: statusModalDispatcher.nextActive, reason },
+      });
+      setNotice(
+        statusModalDispatcher.nextActive
+          ? `Activated ${statusModalDispatcher.dispatcher.email}.`
+          : `Deactivated ${statusModalDispatcher.dispatcher.email}.`,
+      );
+      setStatusModalDispatcher(null);
+      await load();
+    } catch (statusError) { setError(statusError.message || "Could not update staff account."); }
+    finally { setStatusDispatcherBusy(false); }
+  };
   const deleteDispatcher = async (reason) => {
     if (!deletingDispatcher) return;
     setDeleteDispatcherBusy(true); setError("");
@@ -229,7 +271,7 @@ function StaffPage({ surface }) {
     finally { setDeleteDispatcherBusy(false); }
   };
   return <><PageTitle title="Staff accounts" action={<span className="text-xs opacity-70">{dispatchers.length} dispatcher accounts</span>} />{error && <ErrorNotice>{error}</ErrorNotice>}{notice && <SuccessNotice>{notice}</SuccessNotice>}
-    <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_290px]"><Panel surface={surface}><div className="overflow-x-auto"><table className="w-full min-w-[600px] text-left text-xs"><thead><tr>{["Name", "Role", "Agency", "Status", "Actions"].map((item) => <th key={item} className="px-2 py-2 text-[10px] font-medium opacity-70">{item}</th>)}</tr></thead><tbody>{dispatchers.map((person) => <tr key={person._id} className="border-t border-current/10"><td className="px-2 py-3"><b className="block">{person.name}</b><span className="text-[10px] opacity-60">{person.email}</span></td><td className="px-2 py-3">Dispatcher</td><td className="px-2 py-3">{agencyName(person.agency_id)}</td><td className="px-2 py-3"><StatusBadge status={person.status} /></td><td className="px-2 py-3"><div className="flex flex-wrap items-center gap-1">{person.status === "suspended" ? <button type="button" onClick={() => action(person, "activate")} className="cursor-pointer rounded-lg border border-current/15 px-3 py-2 text-[10px] font-semibold hover:bg-current/10">Activate</button> : person.email_verified ? <button type="button" onClick={() => action(person, "deactivate")} className="cursor-pointer rounded-lg bg-red-700 px-3 py-2 text-[10px] font-bold text-white hover:bg-red-600">Deactivate</button> : <button type="button" onClick={() => action(person, "resend")} aria-label={`Resend invitation to ${person.email}`} className="cursor-pointer rounded-lg border border-current/15 px-3 py-2 text-[10px] font-semibold hover:bg-current/10">Resend invite</button>}<IconButton label={`Edit ${person.name}`} title="Edit" onClick={() => action(person, "edit")} className="h-9 w-9 min-h-9 rounded-lg border border-current/15"><Pencil size={14} /></IconButton><IconButton label={`Delete ${person.name}`} title="Delete" variant="danger" onClick={() => action(person, "delete")} className="h-9 w-9 min-h-9 rounded-lg"><Trash2 size={14} /></IconButton></div></td></tr>)}</tbody></table>{!dispatchers.length && <Empty text="No staff accounts yet." />}</div></Panel>
+    <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_290px]"><Panel surface={surface}><div className="overflow-x-auto"><table className="w-full min-w-[600px] text-left text-xs"><thead><tr>{["Name", "Role", "Agency", "Status", "Actions"].map((item) => <th key={item} className="px-2 py-2 text-[10px] font-medium opacity-70">{item}</th>)}</tr></thead><tbody>{dispatchers.map((person) => <tr key={person._id} className="border-t border-current/10"><td className="px-2 py-3"><b className="block">{person.name}</b><span className="text-[10px] opacity-60">{person.email}</span></td><td className="px-2 py-3">Dispatcher</td><td className="px-2 py-3">{agencyName(person.agency_id)}</td><td className="px-2 py-3"><StatusBadge status={person.status} /></td><td className="px-2 py-3"><div className="flex flex-wrap items-center gap-1">{person.status === "suspended" ? <IconButton label={`Activate ${person.name}`} title="Activate" onClick={() => action(person, "activate")} className="h-9 w-9 min-h-9 rounded-lg border border-current/15 text-green-600 hover:bg-green-500/10"><UserCheck size={14} /></IconButton> : person.email_verified ? <IconButton label={`Deactivate ${person.name}`} title="Deactivate" onClick={() => action(person, "deactivate")} className="h-9 w-9 min-h-9 rounded-lg border border-current/15 text-red-500 hover:bg-red-500/10"><UserX size={14} /></IconButton> : <IconButton label={`Resend invitation to ${person.email}`} title="Resend invite" onClick={() => action(person, "resend")} className="h-9 w-9 min-h-9 rounded-lg border border-current/15"><Mail size={14} /></IconButton>}<IconButton label={`Edit ${person.name}`} title="Edit" onClick={() => action(person, "edit")} className="h-9 w-9 min-h-9 rounded-lg border border-current/15"><Pencil size={14} /></IconButton><IconButton label={`Delete ${person.name}`} title="Delete" onClick={() => action(person, "delete")} className="h-9 w-9 min-h-9 rounded-lg border border-current/15 text-red-500 hover:bg-red-500/10"><Trash2 size={14} /></IconButton></div></td></tr>)}</tbody></table>{!dispatchers.length && <Empty text="No staff accounts yet." />}</div></Panel>
       <Panel surface={surface}><form onSubmit={invite} className="space-y-3"><h2 className="font-bold">Invite staff member</h2><Field label="Full name"><input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="e.g. Meron Kebede" className={inputClass()} /></Field><Field label="Work email"><input required type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="name@agency.gov.et" className={inputClass()} /></Field><Field label="Role"><AppSelect disabled className={cn(inputClass(), "min-h-9")}><option>Dispatcher</option></AppSelect></Field><Field label="Agency"><AppSelect required value={form.agency_id} onChange={(event) => setForm({ ...form, agency_id: event.target.value })} className={cn(inputClass(), "min-h-9")}>{agencies.map((agency) => <option key={agency._id} value={agency._id}>{agency.name}</option>)}</AppSelect></Field><button disabled={busy || !agencies.length} className="min-h-10 w-full rounded-lg bg-blue-700 text-xs font-bold text-white disabled:opacity-50">{busy ? "Sending…" : "Send invitation"}</button></form></Panel>
     </div>
     <AppModal open={Boolean(editingDispatcher)} title="Edit dispatcher" onClose={() => setEditingDispatcher(null)}>
@@ -240,6 +282,22 @@ function StaffPage({ surface }) {
         <AppButton type="submit" loading={busy} className="min-h-10">Save dispatcher</AppButton>
       </form>}
     </AppModal>
+    <ActionConfirmModal
+      key={statusModalDispatcher ? `${statusModalDispatcher.dispatcher._id}-${statusModalDispatcher.nextActive}` : "dispatcher-status"}
+      open={Boolean(statusModalDispatcher)}
+      title={statusModalDispatcher?.nextActive ? "Activate staff account?" : "Deactivate staff account?"}
+      target={statusModalDispatcher?.dispatcher?.email}
+      detail={statusModalDispatcher?.nextActive ? "This staff member will regain access to their dispatch workspace." : "This staff member will be signed out and blocked from signing in."}
+      requireReason
+      reasonLabel="Audit reason"
+      reasonPlaceholder="Explain why this account status is changing"
+      confirmLabel={statusModalDispatcher?.nextActive ? "Activate" : "Deactivate"}
+      confirmVariant={statusModalDispatcher?.nextActive ? "primary" : "danger"}
+      busy={statusDispatcherBusy}
+      error={error}
+      onClose={() => setStatusModalDispatcher(null)}
+      onConfirm={updateDispatcherStatus}
+    />
     <DeleteConfirmModal key={deletingDispatcher?._id || "dispatcher-delete"} open={Boolean(deletingDispatcher)} title="Delete dispatcher account?" target={deletingDispatcher?.email} busy={deleteDispatcherBusy} error={error} onClose={() => setDeletingDispatcher(null)} onConfirm={deleteDispatcher} detail="This cannot be undone. Accounts connected to incident history cannot be deleted." />
   </>;
 }
@@ -274,7 +332,7 @@ function AuditPage({ surface }) {
   useEffect(() => { load(); }, [load]);
   const filtered = entries.filter((entry) => `${entry.actor?.name || ""} ${entry.actor?.email || ""} ${entry.action} ${entry.target_type} ${entry.target_id}`.toLowerCase().includes(query.toLowerCase()));
   const csv = () => downloadCsv("quickreach-audit-log.csv", [["time", "actor", "action", "target", "before", "after"], ...filtered.map((entry) => [entry.at, entry.actor?.name || entry.actor?.email || "System", entry.action, `${entry.target_type}:${entry.target_id || ""}`, JSON.stringify(entry.before ?? ""), JSON.stringify(entry.after ?? "")])]);
-  return <><PageTitle title="Audit log" action={<button onClick={csv} className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white"><Download size={14} />Export CSV</button>} />{error && <ErrorNotice>{error}</ErrorNotice>}<Panel surface={surface}><AppInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter by actor or target…" className={cn(inputClass(), "mb-3 max-w-sm min-h-9")} /><AppTable tone="auto" rowKey="_id" rows={filtered} empty="No audit events match." columns={[
+  return <><PageTitle title="Audit log" action={<button onClick={csv} className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white"><Download size={14} />Export CSV</button>} />{error && <ErrorNotice>{error}</ErrorNotice>}<Panel surface={surface}><AppInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter by actor or target…" className={cn(inputClass(), "mb-3 max-w-sm min-h-9")} /><AppTable rowKey="_id" rows={filtered} empty="No audit events match." columns={[
     { key: "at", label: "Time", render: (entry) => <span className="font-mono text-xs">{new Date(entry.at).toLocaleString()}</span> },
     { key: "actor", label: "Actor", render: (entry) => entry.actor?.name || entry.actor?.email || "System" },
     { key: "action", label: "Action", render: (entry) => <span className="font-mono">{entry.action}</span> },
@@ -302,6 +360,29 @@ function SettingsPage({ surface }) {
 }
 
 function PageTitle({ title, subtitle, action }) { return <div className="mb-3 flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold">{title}</h2>{subtitle && <p className="mt-0.5 text-[10px] text-muted">{subtitle}</p>}</div>{action}</div>; }
+function ActionConfirmModal({
+  open,
+  title,
+  target,
+  detail,
+  requireReason = false,
+  reasonLabel = "Audit reason",
+  reasonPlaceholder = "Enter a reason",
+  confirmLabel = "Confirm",
+  confirmVariant = "primary",
+  busy,
+  error,
+  onClose,
+  onConfirm,
+}) {
+  const [reason, setReason] = useState("");
+  return <AppModal open={open} title={title} onClose={onClose}><form onSubmit={(event) => { event.preventDefault(); if (!requireReason || reason.trim()) onConfirm(reason.trim()); }} className="grid gap-4">
+    <div className="grid gap-1 text-sm"><p>{confirmLabel} <strong>{target}</strong>?</p><p className="text-muted">{detail}</p></div>
+    {error && <ErrorNotice>{error}</ErrorNotice>}
+    {requireReason && <Field label={reasonLabel}><AppInput required value={reason} onChange={(event) => setReason(event.target.value)} className="min-h-10" placeholder={reasonPlaceholder} /></Field>}
+    <div className="flex justify-end gap-2"><AppButton type="button" variant="ghost" onClick={onClose}>Cancel</AppButton><AppButton type="submit" variant={confirmVariant} loading={busy}>{confirmLabel}</AppButton></div>
+  </form></AppModal>;
+}
 function DeleteConfirmModal({ open, title, target, detail, busy, error, onClose, onConfirm }) {
   const [reason, setReason] = useState("");
   return <AppModal open={open} title={title} onClose={onClose}><form onSubmit={(event) => { event.preventDefault(); if (reason.trim()) onConfirm(reason.trim()); }} className="grid gap-4">

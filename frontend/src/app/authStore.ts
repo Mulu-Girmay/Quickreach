@@ -12,25 +12,12 @@ export interface AuthUser {
 
 interface AuthState {
   user: AuthUser | null;
-  accessToken: string | null;
-  refreshToken: string | null;
-  setSession: (
-    accessToken: string | null,
-    refreshToken: string | null,
-    user: AuthUser | null,
-  ) => void;
-  setTokens: (accessToken: string, refreshToken: string) => void;
+  setSession: (user: AuthUser | null) => void;
   clearSession: () => void;
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
-  accessToken: null,
-  refreshToken: null,
-  setSession: (accessToken, refreshToken, user) =>
-    set({ accessToken, refreshToken, user }),
-  setTokens: (accessToken, refreshToken) =>
-    set({ accessToken, refreshToken }),
-  clearSession: () =>
-    set({ user: null, accessToken: null, refreshToken: null }),
+  setSession: (user) => set({ user }),
+  clearSession: () => set({ user: null }),
 }));

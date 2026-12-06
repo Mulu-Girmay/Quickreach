@@ -204,13 +204,11 @@ export function AppTable({
   rows,
   rowKey,
   empty = "No records found.",
-  tone = "light",
 }: {
   columns: { key: string; label: string; render?: (row: Record<string, unknown>) => ReactNode }[];
   rows: Record<string, unknown>[];
   rowKey: string;
   empty?: string;
-  tone?: "light" | "dark";
 }) {
   return (
     <div className="overflow-x-auto rounded-xl shadow-sm ring-1 bg-page ring-border">

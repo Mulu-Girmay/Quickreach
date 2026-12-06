@@ -25,7 +25,6 @@ import { VideoSOSModal } from "../components/VideoSOSModal";
 import { cn } from "../lib/utils";
 import { apiFetch } from "../lib/api";
 import { connectSocket } from "../lib/socket";
-import { useUiStore } from "../app/uiStore";
 import { CurrentIncident } from "./components/CurrentIncident";
 import { VolunteerManagementTab } from "./components/VolunteerManagementTab";
 
@@ -36,7 +35,6 @@ const DISPATCH_SOUND_URL =
 
 export const DispatcherPage = () => {
   const { user } = useAuth();
-  const staffTheme = useUiStore((state) => state.staffTheme);
   const [incidents, setIncidents] = useState([]);
   const [hospitals, setHospitals] = useState([]);
   const [volunteers, setVolunteers] = useState([]);
@@ -56,6 +54,10 @@ export const DispatcherPage = () => {
   const { addNotification } = useNotifications();
   const [isSoundEnabled, setIsSoundEnabled] = useState(false);
   const [hasUnacknowledgedSOS, setHasUnacknowledgedSOS] = useState(false);
+  const [resolvingIncidentId, setResolvingIncidentId] = useState(null);
+  const [resolutionOutcome, setResolutionOutcome] = useState("treated");
+  const [resolutionNote, setResolutionNote] = useState("");
+  const [resolutionBusy, setResolutionBusy] = useState(false);
   const audioRef = useRef(null);
   const dispatchAudioRef = useRef(null);
   const pendingAlertRef = useRef(false); // queued sound when muted
@@ -433,17 +435,18 @@ export const DispatcherPage = () => {
     }
   };
 
-  const updateStatus = async (id, status) => {
+  const updateStatus = async (id, status, extraBody = {}) => {
     try {
       await apiFetch(`/api/incidents/${id}/status`, {
         method: "PATCH",
-        body: { status },
+        body: { status, ...extraBody },
       });
       if (status === "Dispatched") playDispatch();
       if (selectedIncidentId === id) {
         setSelectedIncident((prev) => ({ ...prev, status }));
       }
       fetchIncidents();
+      return true;
     } catch (error) {
       console.error("Status update failed:", error.message);
       addNotification({
@@ -451,6 +454,26 @@ export const DispatcherPage = () => {
         title: "Action Failed",
         message: error.message || "Could not update status.",
       });
+      return false;
+    }
+  };
+
+  const handleResolveSubmit = async (event) => {
+    event.preventDefault();
+    if (!resolvingIncidentId || !resolutionNote.trim()) return;
+    setResolutionBusy(true);
+    try {
+      const ok = await updateStatus(resolvingIncidentId, "Resolved", {
+        outcome: resolutionOutcome,
+        note: resolutionNote.trim(),
+      });
+      if (ok) {
+        setResolvingIncidentId(null);
+        setResolutionOutcome("treated");
+        setResolutionNote("");
+      }
+    } finally {
+      setResolutionBusy(false);
     }
   };
 
@@ -1167,20 +1190,22 @@ export const DispatcherPage = () => {
                         onClick={() =>
                           updateStatus(selectedIncidentId, "Dispatched")
                         }
-                        disabled={selectedIncident.status === "Dispatched"}
+                        disabled={!["Pending", "Acknowledged"].includes(selectedIncident.status)}
                       >
-                        {selectedIncident.status === "Dispatched"
+                        {["Dispatched", "En route", "On scene"].includes(selectedIncident.status)
                           ? "DISPATCHED"
                           : "ACTIVATE & DISPATCH"}
                       </button>
                       <button
                         className="bg-staff-border text-staff-foreground py-2 rounded-xl font-black text-[10px] hover:bg-staff-border border border-staff-border italic disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-staff-border"
-                        onClick={() =>
-                          updateStatus(selectedIncidentId, "Resolved")
-                        }
-                        disabled={selectedIncident.status !== "Dispatched"}
+                        onClick={() => {
+                          setResolvingIncidentId(selectedIncidentId);
+                          setResolutionOutcome("treated");
+                          setResolutionNote("");
+                        }}
+                        disabled={!["Dispatched", "En route", "On scene"].includes(selectedIncident.status)}
                         title={
-                          selectedIncident.status !== "Dispatched"
+                          !["Dispatched", "En route", "On scene"].includes(selectedIncident.status)
                             ? "Dispatch a responder before resolving this incident"
                             : undefined
                         }
@@ -1238,6 +1263,56 @@ export const DispatcherPage = () => {
         )}
       </div>
       <IVRSimulator isOpen={isIVROpen} onClose={() => setIsIVROpen(false)} />
+      {resolvingIncidentId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <form
+            onSubmit={handleResolveSubmit}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-border bg-page p-6 text-foreground shadow-2xl"
+          >
+            <h3 className="text-base font-bold">Resolve incident</h3>
+            <label className="grid gap-1 text-xs font-semibold">
+              Outcome
+              <select
+                value={resolutionOutcome}
+                onChange={(event) => setResolutionOutcome(event.target.value)}
+                className="min-h-10 rounded-lg border border-border bg-surface px-3 text-sm text-foreground"
+              >
+                <option value="treated">Treated on scene</option>
+                <option value="transported">Transported to facility</option>
+                <option value="referred">Referred to partner agency</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <label className="grid gap-1 text-xs font-semibold">
+              Resolution note
+              <textarea
+                required
+                rows={3}
+                value={resolutionNote}
+                onChange={(event) => setResolutionNote(event.target.value)}
+                placeholder="Summarize the outcome and responder action..."
+                className="rounded-lg border border-border bg-surface p-3 text-sm text-foreground"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setResolvingIncidentId(null)}
+                className="min-h-10 rounded-lg border border-border px-4 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={resolutionBusy || !resolutionNote.trim()}
+                className="min-h-10 rounded-lg bg-alert px-4 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {resolutionBusy ? "Saving..." : "Confirm resolution"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
       {isVideoCallOpen && (
         <VideoSOSModal
           onClose={() => setIsVideoCallOpen(false)}

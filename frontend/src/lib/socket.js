@@ -13,11 +13,8 @@ export const getSocket = () => {
     socketInstance = io(SOCKET_BASE || window.location.origin, {
       autoConnect: false,
       reconnection: false,
+      withCredentials: true,
       transports: ["websocket", "polling"],
-      auth: (callback) => {
-        const token = localStorage.getItem("quickreach_auth_token");
-        callback({ token: token || null });
-      },
     });
   }
   return socketInstance;

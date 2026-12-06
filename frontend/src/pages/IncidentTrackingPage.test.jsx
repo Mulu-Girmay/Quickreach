@@ -29,7 +29,7 @@ describe("Incident tracking page", () => {
     renderTracking();
 
     expect(
-      await screen.findByRole("heading", { name: /Alert QR-DENT-1/ }),
+      await screen.findByRole("heading", { name: /Alert QR-0001/ }),
     ).toBeInTheDocument();
     expect(
       await screen.findByRole("heading", { name: "Abebe T." }),

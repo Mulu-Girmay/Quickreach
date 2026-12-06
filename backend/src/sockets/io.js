@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const { Server } = require("socket.io");
 const { createAdapter } = require("@socket.io/redis-adapter");
 const { getConnection, isRedisAvailable } = require("../lib/redis");
-const { verifyUserFromToken } = require("../lib/auth");
+const { verifyUserFromToken, parseCookies, ACCESS_COOKIE_NAME } = require("../lib/auth");
 const { normalizeRole } = require("../utils/normalize");
 const { maskPhone } = require("../utils/mask");
 const { Incident, Volunteer } = require("../models");
@@ -21,7 +21,7 @@ const incidentRoom = (incidentId) => `incident:${incidentId}`;
 
 const init = (server, originPolicy) => {
   io = new Server(server, {
-    cors: { origin: originPolicy },
+    cors: { origin: originPolicy, credentials: true },
   });
 
   io.on("connection", async (socket) => {
@@ -30,7 +30,8 @@ const init = (server, originPolicy) => {
     // button aren't logged in) — they just don't get auto-joined to any
     // team room, and can only join a specific incident's room by proving
     // they hold that incident's access token (see join-incident below).
-    const token = socket.handshake.auth?.token;
+    const cookies = parseCookies(socket.handshake.headers?.cookie);
+    const token = socket.handshake.auth?.token || cookies[ACCESS_COOKIE_NAME];
     const user = token ? await verifyUserFromToken(token) : null;
 
     if (user) {

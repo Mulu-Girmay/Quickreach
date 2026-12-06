@@ -36,10 +36,10 @@ const IncidentSchema = new mongoose.Schema({
   score_override: {
     score: { type: Number, min: 1, max: 5 },
     reason: String,
-    actor_id: { type: mongoose.Schema.Types.ObjectId, ref: "Volunteer" },
+    actor_id: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     at: Date,
   },
-  acknowledged_by: { type: mongoose.Schema.Types.ObjectId, ref: "Volunteer", default: null },
+  acknowledged_by: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   acknowledged_at: { type: Date, default: null },
   escalation_level: { type: Number, default: 0 },
   escalation_steps_fired: { type: [Number], default: [] },
@@ -67,7 +67,7 @@ const IncidentSchema = new mongoose.Schema({
   // responders racing to accept the same incident can't both "win."
   assigned_volunteer_id: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "Volunteer",
+    ref: "User",
     default: null,
   },
   assigned_volunteer_name: { type: String, default: null },
@@ -78,7 +78,7 @@ const IncidentSchema = new mongoose.Schema({
   updated_at: { type: Date, default: Date.now },
 });
 
-const VolunteerSchema = new mongoose.Schema({
+const UserSchema = new mongoose.Schema({
   name: { type: String, required: true },
   role: {
     type: String,
@@ -96,7 +96,7 @@ const VolunteerSchema = new mongoose.Schema({
   email_verified: { type: Boolean, default: false },
   email_verified_at: { type: Date, default: null },
   pending_email: { type: String, lowercase: true, trim: true, default: null },
-  created_by: { type: mongoose.Schema.Types.ObjectId, ref: "Volunteer", default: null },
+  created_by: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   status: {
     type: String,
     enum: ["unverified", "active", "suspended"],
@@ -158,7 +158,7 @@ const HospitalSchema = new mongoose.Schema({
 const IncidentEventSchema = new mongoose.Schema({
   incident_id: { type: mongoose.Schema.Types.ObjectId, ref: "Incident", required: true, index: true },
   type: { type: String, required: true },
-  actor_id: { type: mongoose.Schema.Types.ObjectId, ref: "Volunteer", default: null },
+  actor_id: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   actor_role: { type: String, default: null },
   at: { type: Date, default: Date.now, immutable: true },
   data: { type: mongoose.Schema.Types.Mixed, default: {} },
@@ -169,7 +169,7 @@ IncidentEventSchema.pre("findOneAndUpdate", function rejectTimelineUpdate() {
 });
 
 const AuditLogSchema = new mongoose.Schema({
-  actor_id: { type: mongoose.Schema.Types.ObjectId, ref: "Volunteer", default: null, index: true },
+  actor_id: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
   action: { type: String, required: true },
   target_type: { type: String, required: true },
   target_id: { type: String, default: null },
@@ -181,13 +181,13 @@ const AuditLogSchema = new mongoose.Schema({
 const SettingsSchema = new mongoose.Schema({
   key: { type: String, unique: true, default: "global" },
   values: { type: mongoose.Schema.Types.Mixed, default: {} },
-  updated_by: { type: mongoose.Schema.Types.ObjectId, ref: "Volunteer", default: null },
+  updated_by: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
 }, { timestamps: true });
 
 const AbuseIdentitySchema = new mongoose.Schema({
   phone_hash: { type: String, required: true, unique: true, index: true },
   phone_last4: { type: String, default: null },
-  user_ids: { type: [mongoose.Schema.Types.ObjectId], ref: "Volunteer", default: [] },
+  user_ids: { type: [mongoose.Schema.Types.ObjectId], ref: "User", default: [] },
   phone_verified: { type: Boolean, default: false },
   strikes: { type: [mongoose.Schema.Types.Mixed], default: [] },
   restriction: { type: mongoose.Schema.Types.Mixed, default: null },
@@ -196,18 +196,18 @@ const AbuseIdentitySchema = new mongoose.Schema({
   needs_review: { type: Boolean, default: false, index: true },
   review_reason: { type: String, default: null },
   reviewed_at: { type: Date, default: null },
-  reviewed_by: { type: mongoose.Schema.Types.ObjectId, ref: "Volunteer", default: null },
+  reviewed_by: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
 }, { timestamps: true });
 
 const VolunteerHelpRequestSchema = new mongoose.Schema({
-  volunteer_id: { type: mongoose.Schema.Types.ObjectId, ref: "Volunteer", required: true, index: true },
+  volunteer_id: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
   agency_id: { type: mongoose.Schema.Types.ObjectId, ref: "Agency", default: null, index: true },
   volunteer_name: { type: String, required: true },
   lat: { type: Number, required: true },
   lng: { type: Number, required: true },
   message: { type: String, default: "Volunteer requested assistance" },
   status: { type: String, enum: ["open", "acknowledged", "resolved"], default: "open", index: true },
-  acknowledged_by: { type: mongoose.Schema.Types.ObjectId, ref: "Volunteer", default: null },
+  acknowledged_by: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   acknowledged_at: { type: Date, default: null },
   resolved_at: { type: Date, default: null },
 }, { timestamps: true });
@@ -224,10 +224,10 @@ const MessageSchema = new mongoose.Schema({
   created_at: { type: Date, default: Date.now },
 });
 
-const Incident = mongoose.model("Incident", IncidentSchema);
-const Volunteer = mongoose.model("Volunteer", VolunteerSchema);
-const Hospital = mongoose.model("Hospital", HospitalSchema);
-const Message = mongoose.model("Message", MessageSchema);
+const Incident = mongoose.models.Incident || mongoose.model("Incident", IncidentSchema);
+const User = mongoose.models.User || mongoose.model("User", UserSchema);
+const Hospital = mongoose.models.Hospital || mongoose.model("Hospital", HospitalSchema);
+const Message = mongoose.models.Message || mongoose.model("Message", MessageSchema);
 const IncidentEvent = mongoose.models.IncidentEvent || mongoose.model("IncidentEvent", IncidentEventSchema);
 const AuditLog = mongoose.models.AuditLog || mongoose.model("AuditLog", AuditLogSchema);
 const Settings = mongoose.models.Settings || mongoose.model("Settings", SettingsSchema);
@@ -236,8 +236,8 @@ const VolunteerHelpRequest = mongoose.models.VolunteerHelpRequest || mongoose.mo
 
 module.exports = {
   Incident,
-  Volunteer,
-  User: Volunteer,
+  User,
+  Volunteer: User,
   Hospital,
   Agency,
   Facility,

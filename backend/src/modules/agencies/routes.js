@@ -22,6 +22,38 @@ router.get("/public-options", async (_req, res) => {
   return res.json({ agencies });
 });
 
+// Public citizen alert page loads active agencies and coverage areas from MongoDB.
+router.get("/public-areas", async (_req, res) => {
+  const agencies = await Agency.find({ status: "active" })
+    .select("name type coverage.sub_cities coverage.center")
+    .sort({ name: 1 })
+    .lean();
+  const areaMap = new Map();
+  for (const agency of agencies) {
+    const centerLat = Number(agency.coverage?.center?.lat);
+    const centerLng = Number(agency.coverage?.center?.lng);
+    const hasCenter = Number.isFinite(centerLat) && Number.isFinite(centerLng);
+    for (const rawSubCity of agency.coverage?.sub_cities || []) {
+      const name = String(rawSubCity || "").trim();
+      if (!name || areaMap.has(name)) continue;
+      areaMap.set(name, {
+        value: name,
+        ...(hasCenter ? { lat: centerLat, lng: centerLng } : {}),
+      });
+    }
+  }
+  const areas = [...areaMap.values()].sort((a, b) => a.value.localeCompare(b.value));
+  return res.json({
+    areas,
+    agencies: agencies.map(({ _id, name, type, coverage }) => ({
+      _id,
+      name,
+      type,
+      sub_cities: coverage?.sub_cities || [],
+    })),
+  });
+});
+
 router.get("/", authMiddleware, requireRoles("dispatcher", "super_admin"), async (req, res) => {
   const query = normalizeRole(req.user.role) === "super_admin"
     ? {}

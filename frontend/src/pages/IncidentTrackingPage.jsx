@@ -789,14 +789,6 @@ export function IncidentTrackingPage() {
   };
 
   const headerIncident = incident || { type: t("tracking.incident") };
-  const connectionLabel = {
-    sending: t("connection.sending"),
-    queued: t("connection.queued"),
-    sent: t("connection.online"),
-    offline: t("connection.offline"),
-    reconnecting: t("connection.reconnecting"),
-    online: t("connection.online"),
-  }[connection];
   const hasAccess = Boolean(incidentId && token);
 
   if (!hasAccess) {
@@ -804,8 +796,6 @@ export function IncidentTrackingPage() {
       <TrackingPageShell
         incident={headerIncident}
         incidentId={incidentId || ""}
-        connection={connection}
-        connectionLabel={connectionLabel}
       >
         <ErrorState message={t("tracking.accessRequired")} />
         <p className="mt-4 text-sm text-muted">
@@ -822,8 +812,6 @@ export function IncidentTrackingPage() {
       <TrackingPageShell
         incident={headerIncident}
         incidentId={incidentId}
-        connection={connection}
-        connectionLabel={connectionLabel}
       >
         <div className="grid gap-4" aria-label={t("tracking.loadingLabel")}>
           <Skeleton className="h-20 rounded-xl" />
@@ -851,8 +839,6 @@ export function IncidentTrackingPage() {
       <TrackingPageShell
         incident={headerIncident}
         incidentId={incidentId}
-        connection={connection}
-        connectionLabel={connectionLabel}
       >
         <ErrorState
           message={message}
@@ -872,8 +858,6 @@ export function IncidentTrackingPage() {
     <TrackingPageShell
       incident={{ ...incident, type: visibleCategory, location_landmark: locationLabel }}
       incidentId={incidentId}
-      connection={connection}
-      connectionLabel={connectionLabel}
       onCancel={() => setIsCancelOpen(true)}
       canCancel={!closed}
     >
@@ -946,8 +930,6 @@ function TrackingPageShell({
   children,
   incident,
   incidentId,
-  connection,
-  connectionLabel,
   onCancel,
   canCancel = false,
 }) {

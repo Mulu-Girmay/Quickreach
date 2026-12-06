@@ -22,7 +22,7 @@ const AgencySchema = new mongoose.Schema({
   },
   verification_ref: String,
   is_call_taker: { type: Boolean, default: false },
-  created_by: { type: mongoose.Schema.Types.ObjectId, ref: "Volunteer", default: null },
+  created_by: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
 }, { timestamps: true });
 
 const FacilitySchema = new mongoose.Schema({

@@ -7,6 +7,7 @@ const { ussdHandler } = require("./ussd/handler");
 const { isAllowedOrigin } = require("./config/cors");
 const socketIO = require("./sockets/io");
 const { generalApiLimiter } = require("./middleware/ratelimit");
+const { csrfProtection } = require("./lib/auth");
 
 /**
  * Builds a fully wired Express app + its underlying http.Server, but does
@@ -35,6 +36,7 @@ function createApp() {
   );
   app.use(bodyParser.json());
   app.use(bodyParser.urlencoded({ extended: false }));
+  app.use(csrfProtection);
 
   app.use("/", require("./routes/system.routes"));
   app.use("/api", generalApiLimiter);

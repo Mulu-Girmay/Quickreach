@@ -68,6 +68,21 @@ const createIncident = (key = `phase1-${Date.now()}`) =>
   });
 
 describe("Phase 1 agencies and account lifecycle", () => {
+  test("serves public coverage areas only for active agencies", async () => {
+    await makeAgency("Active Health", "health", {
+      coverage: { center: { lat: 9.03, lng: 38.75 }, radius_km: 15, sub_cities: ["Bole", "Yeka"] },
+    });
+    await makeAgency("Suspended Fire", "fire", {
+      status: "suspended",
+      coverage: { center: { lat: 9.01, lng: 38.74 }, radius_km: 15, sub_cities: ["HiddenArea"] },
+    });
+
+    const response = await request(app).get("/api/agencies/public-areas");
+    expect(response.status).toBe(200);
+    expect(response.body.areas.map((area) => area.value)).toEqual(["Bole", "Yeka"]);
+    expect(response.body.agencies).toHaveLength(1);
+  });
+
   test("scopes dispatcher lists and incident detail to one agency", async () => {
     const health = await makeAgency("Health Agency", "health");
     const fire = await makeAgency("Fire Agency", "fire");

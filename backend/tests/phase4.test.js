@@ -95,7 +95,7 @@ describe("Phase 4 abuse control and trust", () => {
     expect(queue.status).toBe(200);
     expect(queue.body.review.some((row) => String(row._id) === String(identity._id))).toBe(true);
     const lift = await request(app).patch(`/api/admin/review/${identity._id}`)
-      .set("Authorization", `Bearer ${admin.token}`).send({ action: "lift_restrictions" });
+      .set("Authorization", `Bearer ${admin.token}`).send({ action: "lift_restrictions", reason: "Verified reporter identity with support" });
     expect(lift.status).toBe(200);
     expect((await AbuseIdentity.findById(identity._id)).needs_review).toBe(false);
     expect((await AbuseIdentity.findById(identity._id)).restriction).toBeNull();

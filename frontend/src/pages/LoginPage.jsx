@@ -33,23 +33,28 @@ export function LoginPage() {
     e.preventDefault();
     setError("");
     setLoading(true);
-    const { error: authError, data } = await signIn(email, password);
-    setLoading(false);
-    if (authError) {
-      setError(authError.message);
-      return;
-    }
-    const role = String(
-      data?.user?.role || data?.volunteer?.role || "citizen",
-    ).toLowerCase();
-    if (role === "super_admin" || role === "admin") {
-      navigate("/admin");
-    } else if (role === "dispatcher") {
-      navigate("/dispatcher");
-    } else if (role === "volunteer") {
-      navigate("/volunteer");
-    } else {
-      navigate("/panic");
+    try {
+      const { error: authError, data } = await signIn(email, password);
+      if (authError) {
+        setError(authError.message);
+        return;
+      }
+      const role = String(
+        data?.user?.role || data?.volunteer?.role || "citizen",
+      ).toLowerCase();
+      if (role === "super_admin" || role === "admin") {
+        navigate("/admin");
+      } else if (role === "dispatcher") {
+        navigate("/dispatcher");
+      } else if (role === "volunteer") {
+        navigate("/volunteer");
+      } else {
+        navigate("/panic");
+      }
+    } catch (err) {
+      setError(err?.message || "Sign in failed. Please check your credentials.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -116,7 +121,7 @@ export function LoginPage() {
 
 export function SignupPage() {
   const navigate = useNavigate();
-  const { signIn, signUp } = useAuth();
+  const { signUp } = useAuth();
   const [searchParams] = useSearchParams();
   const initialType = searchParams.get("role") === "volunteer" ? "volunteer" : "";
   const [accountType, setAccountType] = useState(initialType);

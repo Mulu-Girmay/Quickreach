@@ -38,6 +38,13 @@ export const EmergencyChat = ({
 
     fetchMessages();
     const socket = connectSocket();
+    const joinRoom = () => {
+      socket.emit("join-incident", {
+        incidentId,
+        token: requireAuth ? undefined : incidentToken,
+      });
+    };
+    if (socket.connected) joinRoom();
     const handleIncomingMessage = (message) => {
       if (!message) return;
       const messageIncidentId = String(
@@ -57,12 +64,14 @@ export const EmergencyChat = ({
       });
     };
 
+    socket.on("connect", joinRoom);
     socket.on(`message-${incidentId}`, handleIncomingMessage);
 
     return () => {
+      socket.off("connect", joinRoom);
       socket.off(`message-${incidentId}`, handleIncomingMessage);
     };
-  }, [incidentId, requireAuth, publicIncidentToken]);
+  }, [incidentId, incidentToken, requireAuth]);
 
   useEffect(() => {
     scrollRef.current?.scrollIntoView({ behavior: "smooth" });

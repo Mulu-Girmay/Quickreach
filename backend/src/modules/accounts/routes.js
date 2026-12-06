@@ -8,6 +8,10 @@ const {
   revokeRefreshToken,
   revokeAllUserRefreshTokens,
   authMiddleware,
+  setAuthCookies,
+  clearAuthCookies,
+  parseCookies,
+  REFRESH_COOKIE_NAME,
 } = require("../../lib/auth");
 const { requireRoles } = require("../../middleware/roles");
 const { registerLimiter, loginLimiter, phoneVerificationLimiter } = require("../../middleware/ratelimit");
@@ -90,6 +94,7 @@ router.post("/register", registerLimiter, async (req, res) => {
 
     await sendVerificationEmail(user);
     const tokens = await issueTokenPair(user);
+    setAuthCookies(req, res, tokens);
     return res.status(201).json({
       ...tokens,
       user: safeUser(user),
@@ -143,6 +148,7 @@ router.post("/login", loginLimiter, async (req, res) => {
     }
 
     const tokens = await issueTokenPair(user);
+    setAuthCookies(req, res, tokens);
     return res.json({ ...tokens, user: safeUser(user), volunteer: safeUser(user) });
   } catch (err) {
     console.error("Login error:", err);
@@ -151,18 +157,25 @@ router.post("/login", loginLimiter, async (req, res) => {
 });
 
 router.post("/refresh", async (req, res) => {
-  const refreshToken = req.body?.refreshToken;
+  const cookies = parseCookies(req.headers.cookie);
+  const refreshToken = req.body?.refreshToken || cookies[REFRESH_COOKIE_NAME];
   if (!refreshToken || typeof refreshToken !== "string") {
     return res.status(400).json({ error: messages.renderMessage("auth.session.refresh_required") });
   }
   try {
     const userId = await consumeRefreshToken(refreshToken);
-    if (!userId) return res.status(401).json({ error: "Invalid refresh token" });
-    const user = await User.findById(userId);
-    if (!user || user.is_active === false || user.status === "suspended") {
+    if (!userId) {
+      clearAuthCookies(req, res);
       return res.status(401).json({ error: "Invalid refresh token" });
     }
-    return res.json(await issueTokenPair(user));
+    const user = await User.findById(userId);
+    if (!user || user.is_active === false || user.status === "suspended") {
+      clearAuthCookies(req, res);
+      return res.status(401).json({ error: "Invalid refresh token" });
+    }
+    const nextTokens = await issueTokenPair(user);
+    setAuthCookies(req, res, nextTokens);
+    return res.json(nextTokens);
   } catch (err) {
     console.error("Refresh token error:", err);
     return res.status(503).json({ error: "Unable to refresh session" });
@@ -170,7 +183,8 @@ router.post("/refresh", async (req, res) => {
 });
 
 router.post("/logout", async (req, res) => {
-  const refreshToken = req.body?.refreshToken;
+  const cookies = parseCookies(req.headers.cookie);
+  const refreshToken = req.body?.refreshToken || cookies[REFRESH_COOKIE_NAME];
   if (refreshToken && typeof refreshToken === "string") {
     try {
       await revokeRefreshToken(refreshToken);
@@ -179,6 +193,7 @@ router.post("/logout", async (req, res) => {
       return res.status(503).json({ error: "Unable to end session" });
     }
   }
+  clearAuthCookies(req, res);
   return res.json({ success: true });
 });
 

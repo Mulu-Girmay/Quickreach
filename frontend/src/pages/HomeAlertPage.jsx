@@ -38,6 +38,17 @@ const HOLD_DURATION_MS = 1100;
 const CANCEL_WINDOW_MS = 5000;
 const LOCATION_REFINEMENT_MS = 2 * 60 * 1000;
 const MY_ALERTS_KEY = "quickreach_my_alerts";
+const PUBLIC_AREAS_KEY = "quickreach_public_areas";
+
+function loadCachedAreas() {
+  try {
+    const raw = window.localStorage.getItem(PUBLIC_AREAS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 function rememberAlert(incident, token) {
   const id = incident?._id || incident?.id;
@@ -50,19 +61,6 @@ function rememberAlert(incident, token) {
     console.warn("Alert history could not be saved on this device:", error);
   }
 }
-
-const SUB_CITIES = [
-  { value: "Bole", lat: 8.99, lng: 38.79 },
-  { value: "Kirkos", lat: 9.01, lng: 38.76 },
-  { value: "Arada", lat: 9.04, lng: 38.75 },
-  { value: "Lideta", lat: 9.02, lng: 38.73 },
-  { value: "Yeka", lat: 9.05, lng: 38.82 },
-  { value: "Nifas Silk-Lafto", lat: 8.95, lng: 38.71 },
-  { value: "Gullele", lat: 9.08, lng: 38.75 },
-  { value: "Kolfe Keranio", lat: 9.01, lng: 38.69 },
-  { value: "Akaki-Kality", lat: 8.90, lng: 38.79 },
-  { value: "Addis Ketema", lat: 9.04, lng: 38.72 },
-];
 
 const CATEGORIES = [
   "Medical",
@@ -145,6 +143,7 @@ export function HomeAlertPage() {
   const [locationStatus, setLocationStatus] = useState("searching");
   const [landmark, setLandmark] = useState("");
   const [subCity, setSubCity] = useState("");
+  const [subCities, setSubCities] = useState(loadCachedAreas);
   const [isSending, setIsSending] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [showFallback, setShowFallback] = useState(false);
@@ -175,6 +174,25 @@ export function HomeAlertPage() {
     () => QUESTIONS_BY_CATEGORY[category] || [],
     [category],
   );
+
+  useEffect(() => {
+    let active = true;
+    apiFetch("/api/agencies/public-areas", { auth: false })
+      .then((payload) => {
+        if (!active) return;
+        const areas = Array.isArray(payload?.areas) ? payload.areas : [];
+        setSubCities(areas);
+        try {
+          window.localStorage.setItem(PUBLIC_AREAS_KEY, JSON.stringify(areas));
+        } catch {
+          // Ignore storage quota issues for cached area options.
+        }
+      })
+      .catch(() => {
+        // Keep cached areas if offline or backend is unreachable.
+      });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!navigator.geolocation) {
@@ -307,8 +325,8 @@ export function HomeAlertPage() {
     }
     const recentLocation = getLastKnownLocation();
     if (recentLocation) return recentLocation;
-    const selectedSubCity = SUB_CITIES.find((area) => area.value === subCity);
-    if (selectedSubCity) {
+    const selectedSubCity = subCities.find((area) => area.value === subCity);
+    if (selectedSubCity && Number.isFinite(selectedSubCity.lat) && Number.isFinite(selectedSubCity.lng)) {
       return {
         lat: selectedSubCity.lat,
         lng: selectedSubCity.lng,
@@ -321,7 +339,7 @@ export function HomeAlertPage() {
       source: "addis_ababa_approximate",
       accuracy: 10000,
     };
-  }, [locationStatus, subCity]);
+  }, [locationStatus, subCity, subCities]);
 
   const startHold = (event) => {
     pointerInteractionRef.current = true;
@@ -694,9 +712,9 @@ export function HomeAlertPage() {
                       className="min-h-12 w-full rounded-lg border border-border bg-page px-3 text-base font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
                       <option value="">{t("home.subCityPlaceholder")}</option>
-                      {SUB_CITIES.map((area) => (
+                      {subCities.map((area) => (
                         <option key={area.value} value={area.value}>
-                          {t(`home.subCities.${categoryKey(area.value)}`)}
+                          {t(`home.subCities.${categoryKey(area.value)}`, { defaultValue: area.value })}
                         </option>
                       ))}
                     </select>

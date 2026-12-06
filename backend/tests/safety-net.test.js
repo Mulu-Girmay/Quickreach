@@ -4,7 +4,7 @@ const jwt = require("jsonwebtoken");
 const { connect, clearDatabase, closeDatabase } = require("./helpers/db");
 const { buildApp, createUser } = require("./helpers/testApp");
 const { getIO } = require("../src/sockets/io");
-const { Incident, Volunteer } = require("../src/models");
+const { Incident, Volunteer, Agency } = require("../src/models");
 
 let app;
 
@@ -76,10 +76,16 @@ describe("Phase 0 safety net", () => {
   });
 
   test("allows only one volunteer to accept an incident", async () => {
+    const agency = await Agency.create({
+      name: "Health Agency",
+      type: "health",
+      status: "active",
+      coverage: { center: { lat: 9.03, lng: 38.75 }, radius_km: 20 },
+    });
     const created = await reportIncident("accept-race");
     const [firstVolunteer, secondVolunteer] = await Promise.all([
-      createUser({ email: "one@example.com" }),
-      createUser({ email: "two@example.com" }),
+      createUser({ email: "one@example.com", agency_id: agency._id }),
+      createUser({ email: "two@example.com", agency_id: agency._id }),
     ]);
 
     const accept = (token) =>
@@ -223,11 +229,55 @@ describe("Phase 0 safety net", () => {
   });
 
   test("does not include reporter rankings in analytics", async () => {
-    const { token } = await createUser({ role: "dispatcher" });
+    const agency = await Agency.create({
+      name: "Analytics Agency",
+      type: "health",
+      status: "active",
+      coverage: { center: { lat: 9.03, lng: 38.75 }, radius_km: 20 },
+    });
+    const { token } = await createUser({ role: "dispatcher", agency_id: agency._id });
     const response = await request(app)
       .get("/api/analytics/overview")
       .set("Authorization", `Bearer ${token}`);
     expect(response.status).toBe(200);
     expect(response.body).not.toHaveProperty("top_reporters");
+  });
+
+  test("authenticates browser sessions with httpOnly cookies and enforces CSRF protection", async () => {
+    const registered = await request(app).post("/api/auth/register").send({
+      name: "Cookie User",
+      email: "cookie-auth@example.com",
+      password: "test-password-123",
+    });
+    expect(registered.status).toBe(201);
+    const setCookies = registered.headers["set-cookie"] || [];
+    expect(setCookies.some((c) => c.startsWith("quickreach_access_token=") && c.includes("HttpOnly"))).toBe(true);
+    expect(setCookies.some((c) => c.startsWith("quickreach_refresh_token=") && c.includes("HttpOnly"))).toBe(true);
+    const csrfCookie = setCookies.find((c) => c.startsWith("quickreach_csrf_token="));
+    expect(csrfCookie).toBeTruthy();
+    const csrfToken = csrfCookie.split(";")[0].split("=")[1];
+    const cookieHeader = setCookies.map((c) => c.split(";")[0]).join("; ");
+
+    const me = await request(app).get("/api/auth/me").set("Cookie", cookieHeader);
+    expect(me.status).toBe(200);
+    expect(me.body.user.email).toBe("cookie-auth@example.com");
+
+    const blockedRefresh = await request(app).post("/api/auth/refresh").set("Cookie", cookieHeader);
+    expect(blockedRefresh.status).toBe(403);
+
+    const refreshed = await request(app)
+      .post("/api/auth/refresh")
+      .set("Cookie", cookieHeader)
+      .set("x-csrf-token", csrfToken);
+    expect(refreshed.status).toBe(200);
+    const refreshedCookies = (refreshed.headers["set-cookie"] || []).map((c) => c.split(";")[0]).join("; ");
+    const nextCsrf = (refreshed.headers["set-cookie"] || []).find((c) => c.startsWith("quickreach_csrf_token=")).split(";")[0].split("=")[1];
+
+    const loggedOut = await request(app)
+      .post("/api/auth/logout")
+      .set("Cookie", refreshedCookies)
+      .set("x-csrf-token", nextCsrf);
+    expect(loggedOut.status).toBe(200);
+    expect((loggedOut.headers["set-cookie"] || []).some((c) => c.startsWith("quickreach_access_token=;") || c.includes("Expires=Thu, 01 Jan 1970"))).toBe(true);
   });
 });

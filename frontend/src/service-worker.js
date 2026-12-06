@@ -1,16 +1,65 @@
+import { clientsClaim } from "workbox-core";
+import { ExpirationPlugin } from "workbox-expiration";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import {
+  cleanupOutdatedCaches,
   createHandlerBoundToURL,
   precacheAndRoute,
 } from "workbox-precaching";
+import { NetworkFirst, StaleWhileRevalidate } from "workbox-strategies";
 
+self.skipWaiting();
+clientsClaim();
+cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
+
 registerRoute(
-  new NavigationRoute(createHandlerBoundToURL("/index.html")),
+  new NavigationRoute(createHandlerBoundToURL("/index.html"), {
+    denylist: [/^\/api\//, /^\/socket\.io\//],
+  }),
+);
+
+// Cache only public non-PII configuration endpoints for offline alert resilience.
+const PUBLIC_API_PATHS = new Set([
+  "/api/agencies/public-areas",
+  "/api/agencies/public-options",
+  "/api/settings/public",
+]);
+
+registerRoute(
+  ({ url, request }) =>
+    request.method === "GET" && PUBLIC_API_PATHS.has(url.pathname),
+  new NetworkFirst({
+    cacheName: "quickreach-public-config",
+    networkTimeoutSeconds: 4,
+    plugins: [
+      new ExpirationPlugin({
+        maxEntries: 10,
+        maxAgeSeconds: 24 * 60 * 60,
+      }),
+    ],
+  }),
+);
+
+registerRoute(
+  ({ request }) =>
+    request.destination === "image" || request.destination === "font",
+  new StaleWhileRevalidate({
+    cacheName: "quickreach-media",
+    plugins: [
+      new ExpirationPlugin({
+        maxEntries: 40,
+        maxAgeSeconds: 7 * 24 * 60 * 60,
+      }),
+    ],
+  }),
 );
 
 self.addEventListener("message", (event) => {
-  if (event.origin && event.origin !== self.location.origin) return;
+  if (event.origin !== self.location.origin) return;
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("push", (event) => {
@@ -24,8 +73,8 @@ self.addEventListener("push", (event) => {
   const title = payload.title || "QuickReach";
   const options = {
     body: payload.body || "",
-    icon: "/quickreach-icon.svg",
-    badge: "/quickreach-icon.svg",
+    icon: "/pwa-192x192.png",
+    badge: "/pwa-192x192.png",
     tag: payload.tag || "quickreach-emergency",
     data: {
       url: payload.url || "/",

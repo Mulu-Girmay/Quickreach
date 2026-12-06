@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { useOfflineAlertSync } from "./features/alert/useOfflineAlertSync";
 import { useUiStore } from "./app/uiStore";
 import { WorkspaceLayout } from "./components/WorkspaceLayout";
+import { PwaInstallPrompt } from "./components/PwaInstallPrompt";
 import "./App.css";
 
 const HomeAlertPage = lazy(() =>
@@ -298,6 +299,7 @@ function RoutedApp() {
             </Routes>
           </Suspense>
           <ConditionalUSSDSimulator />
+          <PwaInstallPrompt />
         </div>
       </ErrorBoundary>
     </Router>

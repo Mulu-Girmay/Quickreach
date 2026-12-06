@@ -36,6 +36,15 @@ export const handlers = [
   http.get("*/api/agencies", () =>
     HttpResponse.json({ agencies: demoAgencies }),
   ),
+  http.get("*/api/agencies/public-areas", () =>
+    HttpResponse.json({
+      areas: [
+        { value: "Bole", lat: 8.99, lng: 38.79 },
+        { value: "Kirkos", lat: 9.01, lng: 38.76 },
+      ],
+      agencies: demoAgencies,
+    }),
+  ),
   http.get("*/api/agencies/:agencyId/facilities", ({ params }) =>
     HttpResponse.json({
       facilities: demoFacilities.filter(
@@ -116,8 +125,6 @@ export const handlers = [
   }),
   http.post("*/api/auth/login", () =>
     HttpResponse.json({
-      token: "demo-access-token",
-      refreshToken: "demo-refresh-token",
       user: {
         id: "demo-dispatcher",
         name: "Demo Dispatcher",
@@ -129,17 +136,21 @@ export const handlers = [
   http.post("*/api/auth/register", () =>
     HttpResponse.json(
       {
-        token: "registered-access-token",
-        refreshToken: "registered-refresh-token",
         user: { id: "demo-citizen", name: "Demo Citizen", role: "citizen" },
       },
       { status: 201 },
     ),
   ),
-  http.post("*/api/auth/refresh", () =>
+  http.get("*/api/auth/me", () =>
     HttpResponse.json({
-      token: "demo-access-token",
-      refreshToken: "demo-refresh-token",
+      user: {
+        id: "demo-dispatcher",
+        name: "Demo Dispatcher",
+        role: "dispatcher",
+        agency_id: "demo-health",
+      },
     }),
   ),
+  http.post("*/api/auth/refresh", () => HttpResponse.json({ refreshed: true })),
+  http.post("*/api/auth/logout", () => HttpResponse.json({ success: true })),
 ];

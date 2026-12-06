@@ -1,41 +1,41 @@
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { apiRequest } from "./client";
 import { server } from "../../mocks/server";
 
 describe("API client", () => {
-  it("refreshes an expired access token and retries the original request", async () => {
-    window.localStorage.setItem("quickreach_auth_token", "expired-access-token");
-    window.localStorage.setItem("quickreach_refresh_token", "valid-refresh-token");
+  beforeEach(() => {
+    document.cookie = "quickreach_csrf_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+  });
+
+  it("refreshes an expired cookie session, sends CSRF header, and retries the original request", async () => {
+    document.cookie = "quickreach_csrf_token=csrf-secret-123; path=/";
+    let refreshed = false;
+    let refreshCsrfHeader: string | null = null;
     server.use(
-      http.get("*/api/protected", ({ request }) => {
-        if (request.headers.get("authorization") === "Bearer renewed-access-token") {
+      http.get("*/api/protected", () => {
+        if (refreshed) {
           return HttpResponse.json({ ok: true });
         }
         return HttpResponse.json({ error: "Invalid token" }, { status: 401 });
       }),
-      http.post("*/api/auth/refresh", () =>
-        HttpResponse.json({
-          token: "renewed-access-token",
-          refreshToken: "rotated-refresh-token",
-        }),
-      ),
+      http.post("*/api/auth/refresh", ({ request }) => {
+        refreshCsrfHeader = request.headers.get("x-csrf-token");
+        refreshed = true;
+        return HttpResponse.json({ refreshed: true });
+      }),
     );
 
     await expect(
       apiRequest<{ ok: boolean }>({ method: "GET", url: "/api/protected" }),
     ).resolves.toEqual({ ok: true });
-    expect(window.localStorage.getItem("quickreach_auth_token")).toBe(
-      "renewed-access-token",
-    );
-    expect(window.localStorage.getItem("quickreach_refresh_token")).toBe(
-      "rotated-refresh-token",
-    );
+    expect(refreshCsrfHeader).toBe("csrf-secret-123");
+    expect(window.localStorage.getItem("quickreach_auth_token")).toBeNull();
+    expect(window.localStorage.getItem("quickreach_refresh_token")).toBeNull();
   });
 
-  it("preserves the refresh token when the refresh service is temporarily unavailable", async () => {
-    window.localStorage.setItem("quickreach_auth_token", "expired-access-token");
-    window.localStorage.setItem("quickreach_refresh_token", "valid-refresh-token");
+  it("preserves user cache when the refresh service is temporarily unavailable", async () => {
+    window.localStorage.setItem("quickreach_auth_user", JSON.stringify({ id: "u1" }));
     server.use(
       http.get("*/api/protected", () =>
         HttpResponse.json({ error: "Invalid token" }, { status: 401 }),
@@ -51,8 +51,6 @@ describe("API client", () => {
     await expect(
       apiRequest({ method: "GET", url: "/api/protected" }),
     ).rejects.toThrow();
-    expect(window.localStorage.getItem("quickreach_refresh_token")).toBe(
-      "valid-refresh-token",
-    );
+    expect(window.localStorage.getItem("quickreach_auth_user")).toBeTruthy();
   });
 });

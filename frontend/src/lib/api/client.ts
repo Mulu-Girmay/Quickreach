@@ -18,12 +18,15 @@ const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
   ""
 ).replace(/\/$/, "");
-const ACCESS_TOKEN_KEY = "quickreach_auth_token";
-const REFRESH_TOKEN_KEY = "quickreach_refresh_token";
+const CSRF_COOKIE_NAME = "quickreach_csrf_token";
+const LEGACY_ACCESS_TOKEN_KEY = "quickreach_auth_token";
+const LEGACY_REFRESH_TOKEN_KEY = "quickreach_refresh_token";
+const SAFE_HTTP_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 15000,
+  withCredentials: true,
   headers: { "Content-Type": "application/json" },
 });
 
@@ -41,25 +44,34 @@ export class ApiError extends Error {
 const refreshClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 8000,
+  withCredentials: true,
   headers: { "Content-Type": "application/json" },
 });
 
-let refreshRequest: Promise<string> | null = null;
+let refreshRequest: Promise<void> | null = null;
 
-function getStoredToken(key: string) {
-  return typeof window === "undefined" ? null : window.localStorage.getItem(key);
-}
-
-function storeTokens(accessToken: string, refreshToken: string) {
-  window.localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-  window.localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
-  useAuthStore.getState().setTokens(accessToken, refreshToken);
+function getCookie(name: string): string | null {
+  if (typeof document === "undefined" || !document.cookie) return null;
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      try {
+        return decodeURIComponent(trimmed.slice(prefix.length));
+      } catch {
+        return trimmed.slice(prefix.length);
+      }
+    }
+  }
+  return null;
 }
 
 function clearStoredSession() {
-  window.localStorage.removeItem(ACCESS_TOKEN_KEY);
-  window.localStorage.removeItem(REFRESH_TOKEN_KEY);
-  window.localStorage.removeItem("quickreach_auth_user");
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem(LEGACY_ACCESS_TOKEN_KEY);
+    window.localStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
+    window.localStorage.removeItem("quickreach_auth_user");
+  }
   useAuthStore.getState().clearSession();
 }
 
@@ -67,34 +79,23 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   if (typeof FormData !== "undefined" && config.data instanceof FormData) {
     config.headers.setContentType(false);
   }
-  if (config.skipAuth) return config;
-  const token = getStoredToken(ACCESS_TOKEN_KEY);
-  if (!token) {
-    return Promise.reject(new Error("Authentication required."));
+  const method = String(config.method || "GET").toUpperCase();
+  if (!SAFE_HTTP_METHODS.has(method)) {
+    const csrfToken = getCookie(CSRF_COOKIE_NAME);
+    if (csrfToken) {
+      config.headers["X-CSRF-Token"] = csrfToken;
+    }
   }
-  config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
-async function refreshAccessToken() {
-  const refreshToken = getStoredToken(REFRESH_TOKEN_KEY);
-  if (!refreshToken) {
-    clearStoredSession();
-    throw new Error(i18n.t("errors.sessionExpired"));
-  }
-
-  const response = await refreshClient.post<{
-    token?: string;
-    refreshToken?: string;
-  }>("/api/auth/refresh", { refreshToken });
-  const accessToken = response.data.token;
-  const nextRefreshToken = response.data.refreshToken;
-  if (!accessToken || !nextRefreshToken) {
-    clearStoredSession();
-    throw new Error(i18n.t("errors.refreshIncomplete"));
-  }
-  storeTokens(accessToken, nextRefreshToken);
-  return accessToken;
+async function refreshAccessToken(): Promise<void> {
+  const csrfToken = getCookie(CSRF_COOKIE_NAME);
+  await refreshClient.post(
+    "/api/auth/refresh",
+    undefined,
+    csrfToken ? { headers: { "X-CSRF-Token": csrfToken } } : undefined,
+  );
 }
 
 apiClient.interceptors.response.use(
@@ -112,8 +113,7 @@ apiClient.interceptors.response.use(
         refreshRequest ??= refreshAccessToken().finally(() => {
           refreshRequest = null;
         });
-        const token = await refreshRequest;
-        request.headers.Authorization = `Bearer ${token}`;
+        await refreshRequest;
         return apiClient(request);
       } catch (refreshError) {
         if (

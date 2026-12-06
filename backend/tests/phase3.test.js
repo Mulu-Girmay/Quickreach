@@ -2,7 +2,7 @@ const request = require("supertest");
 const { connect, clearDatabase, closeDatabase } = require("./helpers/db");
 const { buildApp, createUser } = require("./helpers/testApp");
 const { getIO } = require("../src/sockets/io");
-const { Incident, IncidentEvent, AuditLog } = require("../src/models");
+const { Incident, IncidentEvent, AuditLog, Agency } = require("../src/models");
 const { computeTriageScore } = require("../src/modules/incidents/triage");
 
 let app;
@@ -51,9 +51,15 @@ describe("Phase 3 triage and live incident flow", () => {
   });
 
   test("supports immediate reporter cancellation and returns only assigned responder tracking", async () => {
+    const agency = await Agency.create({
+      name: "Tracking Health",
+      type: "health",
+      status: "active",
+      coverage: { center: { lat: 9.03, lng: 38.75 }, radius_km: 20 },
+    });
     const created = await report({ client_request_id: "phase3-tracking" });
     const reporterToken = created.body.incident_access_token;
-    const volunteer = await createUser({ email: "tracking-volunteer@example.com" });
+    const volunteer = await createUser({ email: "tracking-volunteer@example.com", agency_id: agency._id });
     const accepted = await request(app).post(`/api/incidents/${created.body.incidentId}/volunteer-accept`)
       .set("Authorization", `Bearer ${volunteer.token}`);
     expect(accepted.status).toBe(200, JSON.stringify(accepted.body));
@@ -73,14 +79,20 @@ describe("Phase 3 triage and live incident flow", () => {
   });
 
   test("a volunteer can accept after dispatcher acknowledgement and a decliner is not offered again", async () => {
+    const agency = await Agency.create({
+      name: "Ack Health",
+      type: "health",
+      status: "active",
+      coverage: { center: { lat: 9.03, lng: 38.75 }, radius_km: 20 },
+    });
     const created = await report({ client_request_id: "phase3-ack-accept", reporter_phone: "+251911800001" });
-    const dispatcher = await createUser({ role: "dispatcher" });
+    const dispatcher = await createUser({ role: "dispatcher", agency_id: agency._id });
     const acknowledged = await request(app).post(`/api/incidents/${created.body.incidentId}/acknowledge`)
       .set("Authorization", `Bearer ${dispatcher.token}`);
     expect(acknowledged.status).toBe(200);
     expect(acknowledged.body.incident.status).toBe("Acknowledged");
 
-    const volunteer = await createUser({ email: "declining-volunteer@example.com" });
+    const volunteer = await createUser({ email: "declining-volunteer@example.com", agency_id: agency._id });
     const accepted = await request(app).post(`/api/incidents/${created.body.incidentId}/volunteer-accept`)
       .set("Authorization", `Bearer ${volunteer.token}`);
     expect(accepted.status).toBe(200);
