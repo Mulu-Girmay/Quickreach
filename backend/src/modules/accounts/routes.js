@@ -1,6 +1,7 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
-const { User } = require("../../models");
+const mongoose = require("mongoose");
+const { User, Agency } = require("../../models");
 const {
   issueTokenPair,
   consumeRefreshToken,
@@ -22,7 +23,6 @@ const {
   activateInvitation,
   getDispatcherInvitePreview,
 } = require("./service");
-const { getEmailPreviews } = require("../../integrations/mailer");
 const messages = require("../../config/messages");
 
 const router = express.Router();
@@ -37,7 +37,7 @@ const safeUser = (user) => {
 
 router.post("/register", registerLimiter, async (req, res) => {
   try {
-    const { name, password, skills, credentials, phone } = req.body;
+    const { name, password, skills, credentials, phone, agency_id: agencyId } = req.body;
     const email = normalizeEmail(req.body?.email);
     const role = req.body?.account_type === "citizen" ? "citizen" : "volunteer";
 
@@ -49,6 +49,28 @@ router.post("/register", registerLimiter, async (req, res) => {
         (!Array.isArray(skills) || skills.some((skill) => !["health", "fire_safety"].includes(skill)))) {
       return res.status(400).json({ error: "skills must contain health and/or fire_safety" });
     }
+    let registrationSkills = role === "volunteer" ? (skills?.length ? skills : ["health"]) : [];
+    let agency = null;
+    if (role === "volunteer") {
+      if (agencyId) {
+        if (!mongoose.isValidObjectId(agencyId)) return res.status(400).json({ error: "Choose a valid agency" });
+        agency = await Agency.findOne({ _id: agencyId, status: "active", type: { $in: ["health", "fire"] } }).select("_id type");
+        if (!agency) return res.status(400).json({ error: "Choose an active agency that accepts volunteer applications" });
+      } else {
+        const agencyTypes = registrationSkills.map((skill) => skill === "health" ? "health" : "fire");
+        const matchingAgencies = await Agency.find({ status: "active", type: { $in: agencyTypes } }).select("_id type").limit(2);
+        if (matchingAgencies.length === 1) agency = matchingAgencies[0];
+        else if (matchingAgencies.length > 1) return res.status(400).json({ error: "Choose the agency you are applying to" });
+        else if (await Agency.exists({ status: "active" })) return res.status(400).json({ error: "No active agency is accepting volunteers with these skills" });
+      }
+      if (agency) {
+        const agencySkill = agency.type === "health" ? "health" : "fire_safety";
+        if (!registrationSkills.includes(agencySkill)) {
+          return res.status(400).json({ error: "Your selected skills must match the chosen agency" });
+        }
+        registrationSkills = [agencySkill];
+      }
+    }
 
     const user = await User.create({
       name: name || email.split("@")[0],
@@ -57,7 +79,8 @@ router.post("/register", registerLimiter, async (req, res) => {
       phone_hash: typeof phone === "string" && phone.trim() ? hashIdentity(normalizePhone(phone)) : null,
       password: await bcrypt.hash(password, 10),
       role,
-      skills: role === "volunteer" ? (skills?.length ? skills : ["health"]) : [],
+      agency_id: agency?._id || null,
+      skills: registrationSkills,
       credentials: role === "volunteer" && Array.isArray(credentials) ? credentials : [],
       approval_status: role === "volunteer" ? "pending" : undefined,
       is_active: true,
@@ -243,11 +266,6 @@ router.patch("/change-password", authMiddleware, async (req, res) => {
     console.error("Change password error:", err);
     return res.status(503).json({ error: "Password update is temporarily unavailable" });
   }
-});
-
-router.get("/dev/email-preview", (req, res) => {
-  if (!["development", "test"].includes(process.env.NODE_ENV)) return res.sendStatus(404);
-  return res.json({ messages: getEmailPreviews().slice(-10) });
 });
 
 router.get("/dispatchers", authMiddleware, requireRoles("super_admin"), async (req, res) => {

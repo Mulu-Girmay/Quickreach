@@ -11,7 +11,11 @@ const digest = (value) => crypto.createHash("sha256").update(String(value)).dige
 
 const redisClient = () => {
   if (!isRedisEnabled()) return null;
-  if (!isRedisAvailable()) throw new Error("Redis is unavailable for account token storage");
+  // Keep local development usable without Redis; production requires shared storage.
+  if (!isRedisAvailable()) {
+    if (process.env.NODE_ENV !== "production") return null;
+    throw new Error("Redis is unavailable for account token storage");
+  }
   const client = getConnection();
   if (!client) throw new Error("Redis account token storage is unavailable");
   return client;
@@ -30,30 +34,31 @@ const putToken = async (namespace, rawToken, value, ttlSeconds) => {
 
 const takeToken = async (namespace, rawToken) => {
   const key = `quickreach:${namespace}:${digest(rawToken)}`;
+  const record = memoryTokens.get(key);
+  if (record) {
+    memoryTokens.delete(key);
+    if (record.expiresAt <= Date.now()) return null;
+    return record.value;
+  }
   const client = redisClient();
   if (client) {
     const value = await client.eval(takeTokenScript, 1, key);
     return value ? String(value) : null;
   }
-  const record = memoryTokens.get(key);
-  memoryTokens.delete(key);
-  if (!record || record.expiresAt <= Date.now()) return null;
-  return record.value;
+  return null;
 };
 
 const getToken = async (namespace, rawToken) => {
   const key = `quickreach:${namespace}:${digest(rawToken)}`;
+  const record = memoryTokens.get(key);
+  if (record && record.expiresAt > Date.now()) return record.value;
+  if (record) memoryTokens.delete(key);
   const client = redisClient();
   if (client) {
     const value = await client.get(key);
     return value ? String(value) : null;
   }
-  const record = memoryTokens.get(key);
-  if (!record || record.expiresAt <= Date.now()) {
-    memoryTokens.delete(key);
-    return null;
-  }
-  return record.value;
+  return null;
 };
 
 const checkWindowLimit = async (namespace, identity, limit, windowSeconds) => {

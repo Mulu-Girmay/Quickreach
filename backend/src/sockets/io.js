@@ -19,9 +19,9 @@ const agencyRoom = (agencyId) => `agency:${agencyId}`;
 const volunteerRoom = (userId) => `volunteer:${userId}`;
 const incidentRoom = (incidentId) => `incident:${incidentId}`;
 
-const init = (server, allowedOrigins) => {
+const init = (server, originPolicy) => {
   io = new Server(server, {
-    cors: { origin: allowedOrigins },
+    cors: { origin: originPolicy },
   });
 
   io.on("connection", async (socket) => {

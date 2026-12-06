@@ -52,11 +52,6 @@ const VolunteerLoginPage = lazy(() =>
     default: module.VolunteerLoginPage,
   })),
 );
-const DispatcherLoginPage = lazy(() =>
-  import("./pages/DispatcherLoginPage").then((module) => ({
-    default: module.DispatcherLoginPage,
-  })),
-);
 const DispatcherDashboardPage = lazy(() =>
   import("./pages/DispatcherDashboardPage").then((module) => ({
     default: module.DispatcherDashboardPage,
@@ -196,7 +191,7 @@ function RoutedApp() {
               <Route path="/signup" element={<SignupPage />} />
               <Route path="/unauthorized" element={<UnauthorizedPage />} />
               <Route path="/volunteer-login" element={<VolunteerLoginPage />} />
-              <Route path="/dispatcher-login" element={<DispatcherLoginPage />} />
+              <Route path="/dispatcher-login" element={<LoginPage />} />
               <Route path="/super-admin" element={<Navigate to="/admin" replace />} />
               <Route
                 path="/admin/*"

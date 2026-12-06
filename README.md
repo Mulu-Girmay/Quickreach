@@ -192,23 +192,20 @@ npm install
 #   MONGO_URI=mongodb://localhost:27017/quickreach
 #   JWT_SECRET=<a long random string — the server refuses to boot without this>
 #   REDIS_URL=redis://127.0.0.1:6379
-#   NODE_ENV=development   # set to "production" on real deployments to disable demo-account seeding
+#   NODE_ENV=development   # set to "production" on real deployments; demo seeding is disabled then
+
+# Seed demo agencies/facilities and the single development super admin:
+npm run seed:demo
+# Demo-only credentials: super@gmail.com / super123
 
 npm run dev
 ```
 
 The server will exit immediately with a clear error if `JWT_SECRET` is missing — this is intentional, not a bug.
 
-### Bootstrapping your first accounts and hospital data
+### Account setup
 
-Public self-registration only ever creates `citizen`/`volunteer` accounts. To create your first dispatcher/admin account and seed hospital data for now , use the CLI scripts:
-
-```bash
-npm run create-user -- --email=you@example.com --password=SomeStrongPassword123 --role=dispatcher --name="Your Name"
-npm run add-hospital -- --name="Example Hospital" --lat=9.03 --lng=38.75 --capacity=200 --available_beds=45
-```
-
-Once you have a dispatcher account, further hospitals and privileged users can be managed through the authenticated API instead of these scripts.
+Sign in as the seeded super admin to create agencies and invite dispatchers assigned to an agency. Volunteers register through the volunteer page, choose an active health or fire agency, and wait for that agency's dispatcher to approve them. Citizens can register separately, and anyone can send a public emergency alert without an account. The seeded credentials are for development only.
 
 ### Frontend setup
 

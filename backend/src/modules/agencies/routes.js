@@ -16,6 +16,12 @@ const canManageAgency = (req, res, agencyId) => {
 const audit = (actor, action, targetType, targetId, before, after) =>
   AuditLog.create({ actor_id: actor._id, action, target_type: targetType, target_id: String(targetId), before, after });
 
+// Applicants can choose an active agency before they have an account.
+router.get("/public-options", async (_req, res) => {
+  const agencies = await Agency.find({ status: "active", type: { $in: ["health", "fire"] } }).select("name type").sort({ name: 1 }).lean();
+  return res.json({ agencies });
+});
+
 router.get("/", authMiddleware, requireRoles("dispatcher", "super_admin"), async (req, res) => {
   const query = normalizeRole(req.user.role) === "super_admin"
     ? {}

@@ -5,13 +5,16 @@ const { User, Agency, Facility, Settings } = require("../models");
 const defaults = require("../config/defaults");
 
 const DEMO_CENTRE = { lat: 9.03, lng: 38.75 };
-const requireDemoPassword = () => {
-  const password = process.env.DEMO_ACCOUNTS_PASSWORD;
-  if (!password || password.length < 12) {
-    throw new Error("Set DEMO_ACCOUNTS_PASSWORD to a value at least 12 characters long before seeding demo users.");
-  }
-  return password;
-};
+const SUPER_ADMIN_DEMO = { email: "super@gmail.com", name: "Demo Super Admin", password: "super123" };
+const RETIRED_DEMO_EMAILS = [
+  "superadmin@quickreach.local",
+  "health.dispatcher@quickreach.local",
+  "fire.dispatcher@quickreach.local",
+  "police.dispatcher@quickreach.local",
+  "citizen@quickreach.local",
+  "health.volunteer@quickreach.local",
+  "fire.volunteer@quickreach.local",
+];
 
 const seedAgency = async ({ name, type, callTaker, facilityName, lat, lng }) => {
   const agency = await Agency.findOneAndUpdate(
@@ -72,32 +75,26 @@ const seedAccount = async ({ email, role, name, password, agencyId, skills = [],
 
 const run = async () => {
   if (process.env.NODE_ENV === "production") throw new Error("Demo seeding is disabled in production.");
-  const password = requireDemoPassword();
   await connectDB();
 
-  const [health, fire, police] = await Promise.all([
+  const seededAgencies = await Promise.all([
     seedAgency({ name: "Demo Addis Health Agency", type: "health", callTaker: true, facilityName: "Demo Central Health Facility", lat: 9.03, lng: 38.75 }),
     seedAgency({ name: "Demo Addis Fire Agency", type: "fire", callTaker: false, facilityName: "Demo Central Fire Station", lat: 9.02, lng: 38.74 }),
     seedAgency({ name: "Demo Addis Police Agency", type: "police", callTaker: false, facilityName: "Demo Central Police Station", lat: 9.04, lng: 38.76 }),
   ]);
+  const [health] = seededAgencies;
 
   const globalSettings = { ...defaults, call_taker_agency_id: health.agency._id };
   await Settings.findOneAndUpdate({ key: "global" }, { $set: { values: globalSettings } }, { upsert: true, new: true });
 
-  const accountDefinitions = [
-    { email: process.env.SUPER_ADMIN_SEED_EMAIL || "superadmin@quickreach.local", role: "super_admin", name: "Demo Super Admin" },
-    { email: process.env.HEALTH_DISPATCHER_SEED_EMAIL || "health.dispatcher@quickreach.local", role: "dispatcher", name: "Demo Health Dispatcher", agencyId: health.agency._id },
-    { email: process.env.FIRE_DISPATCHER_SEED_EMAIL || "fire.dispatcher@quickreach.local", role: "dispatcher", name: "Demo Fire Dispatcher", agencyId: fire.agency._id },
-    { email: process.env.POLICE_DISPATCHER_SEED_EMAIL || "police.dispatcher@quickreach.local", role: "dispatcher", name: "Demo Police Dispatcher", agencyId: police.agency._id },
-    { email: process.env.DEMO_CITIZEN_EMAIL || "citizen@quickreach.local", role: "citizen", name: "Demo Citizen" },
-    { email: process.env.DEMO_HEALTH_VOLUNTEER_EMAIL || "health.volunteer@quickreach.local", role: "volunteer", name: "Demo Health Volunteer", skills: ["health"] },
-    { email: process.env.DEMO_FIRE_VOLUNTEER_EMAIL || "fire.volunteer@quickreach.local", role: "volunteer", name: "Demo Fire Safety Volunteer", skills: ["fire_safety"] },
-  ];
-  for (const account of accountDefinitions) {
-    await seedAccount({ ...account, password });
+  const conflictingAccount = await User.findOne({ email: SUPER_ADMIN_DEMO.email }).select("role").lean();
+  if (conflictingAccount && conflictingAccount.role !== "super_admin") {
+    throw new Error("super@gmail.com already belongs to a non-super-admin account; choose a different demo email before seeding.");
   }
+  await User.deleteMany({ email: { $in: RETIRED_DEMO_EMAILS } });
+  await seedAccount({ ...SUPER_ADMIN_DEMO, role: "super_admin" });
 
-  console.log("Seeded simulated Addis Ababa agencies, facilities and verified demo accounts.");
+  console.log("Seeded demo Addis Ababa agencies and facilities, removed legacy demo accounts, and created super@gmail.com.");
   await mongoose.disconnect();
 };
 

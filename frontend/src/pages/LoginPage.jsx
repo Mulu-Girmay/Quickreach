@@ -103,12 +103,6 @@ export function LoginPage() {
           >
             Volunteer first responder? <span className="font-bold text-accent underline">Join or sign in</span>
           </Link>
-          <Link
-            to="/dispatcher-login"
-            className="block text-muted transition-colors hover:text-foreground"
-          >
-            Dispatcher Operations Portal
-          </Link>
           <div className="pt-2">
             <Link
               to="/panic"

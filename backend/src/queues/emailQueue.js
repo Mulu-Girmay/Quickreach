@@ -41,15 +41,8 @@ const enqueueEmail = async (message) => {
   if (!["development", "test"].includes(process.env.NODE_ENV)) {
     throw new Error("Redis-backed email queue is unavailable");
   }
-  const job = { id: crypto.randomUUID(), data: message, attemptsMade: 0 };
-  setImmediate(async () => {
-    try {
-      await sendAccountEmail(message);
-    } catch (err) {
-      console.error("Local email preview failed:", err.message);
-    }
-  });
-  return job;
+  await sendAccountEmail(message);
+  return { id: crypto.randomUUID(), data: message, attemptsMade: 0 };
 };
 
 const getQueueDepth = async () => {

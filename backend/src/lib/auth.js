@@ -35,7 +35,12 @@ const generateToken = (user) => {
 
 const getRefreshStore = () => {
   if (!isRedisEnabled()) return null;
-  if (!isRedisAvailable()) throw new Error("Redis is unavailable for refresh-token storage");
+  // Local development can use the in-process refresh store when Redis is down.
+  // Production must fail closed because in-memory sessions are not shared across instances.
+  if (!isRedisAvailable()) {
+    if (process.env.NODE_ENV !== "production") return null;
+    throw new Error("Redis is unavailable for refresh-token storage");
+  }
   const connection = getConnection();
   if (!connection) throw new Error("Redis refresh-token storage is unavailable");
   return connection;
@@ -76,6 +81,15 @@ const consumeRefreshToken = async (token) => {
   }
   if (decoded.tokenType !== "refresh" || !decoded.jti) return null;
 
+  // A token issued during a local Redis outage stays valid if Redis reconnects
+  // before the user refreshes their session.
+  const localSession = localRefreshSessions.get(token);
+  if (localSession) {
+    localRefreshSessions.delete(token);
+    if (localSession.expiresAt <= Date.now()) return null;
+    return localSession.userId;
+  }
+
   const redis = getRefreshStore();
   if (redis) {
     const userId = await redis.eval(
@@ -88,10 +102,7 @@ const consumeRefreshToken = async (token) => {
     return userId ? String(userId) : null;
   }
 
-  const session = localRefreshSessions.get(token);
-  localRefreshSessions.delete(token);
-  if (!session || session.expiresAt <= Date.now()) return null;
-  return session.userId;
+  return null;
 };
 
 const revokeAllUserRefreshTokens = async (userId) => {

@@ -13,7 +13,6 @@
     "test:coverage": "cross-env NODE_ENV=test jest --runInBand --coverage",
     "create-user": "node src/scripts/createPrivilegedUser.js",
     "seed": "node src/scripts/seedDemo.js",
-    "seed:demo": "node src/scripts/seedDemo.js",
     "migrate:roles": "node src/scripts/migrateRoles.js"
   },
   "keywords": [],

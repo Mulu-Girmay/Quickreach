@@ -4,7 +4,7 @@ const bodyParser = require("body-parser");
 const http = require("http");
 
 const { ussdHandler } = require("./ussd/handler");
-const { allowedOrigins } = require("./config/cors");
+const { isAllowedOrigin } = require("./config/cors");
 const socketIO = require("./sockets/io");
 const { generalApiLimiter } = require("./middleware/ratelimit");
 
@@ -25,11 +25,11 @@ function createApp() {
   // Socket.io needs to be initialized before routes run, since several
   // routes emit events synchronously via sockets/io.js's getIO(), which
   // throws if init() hasn't been called yet.
-  socketIO.init(server, allowedOrigins);
+  socketIO.init(server, isAllowedOrigin);
 
   app.use(
     cors({
-      origin: allowedOrigins,
+      origin: isAllowedOrigin,
       credentials: true,
     }),
   );
